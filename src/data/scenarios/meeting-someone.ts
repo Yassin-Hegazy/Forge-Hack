@@ -41,7 +41,8 @@ export const meetingSomeoneScenario: Scenario = {
         ],
       },
       gameTheory: {
-        initialState: { trust: 52, patience: 74, interest: 55 },
+        // Strangers start politely positive (liking gap research) but not invested.
+        initialState: { trust: 55, patience: 74, interest: 45 },
         weights: { trust: 0.35, patience: 0.25, interest: 0.4 },
         reservationValue: 36,
         winThreshold: 70,
@@ -96,7 +97,7 @@ export const meetingSomeoneScenario: Scenario = {
         ],
       },
       gameTheory: {
-        initialState: { trust: 42, patience: 58, interest: 46 },
+        initialState: { trust: 45, patience: 58, interest: 40 },
         weights: { trust: 0.4, patience: 0.3, interest: 0.3 },
         reservationValue: 36,
         winThreshold: 71,

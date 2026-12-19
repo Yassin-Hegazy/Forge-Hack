@@ -75,6 +75,15 @@ renders the Recharts Mood Trajectory + Turning Points + Engine Rule Trace.
 
 ---
 
+## Feels Like a Real Conversation
+
+- **People, not eager friends.** Characters are polite but not trying to make a friend: the engine decides whether they ask you anything back (only when genuinely interested or probing) and how long they talk (neutral = a sentence or two). Keeping the conversation alive is your job.
+- **The silence clock.** Real turn gaps are ~0.2 s (Stivers et al. 2009) and a single 4-second silence already produces feelings of rejection (Koudenburg et al. 2011). A ring counts the silence after you've had time to read their message; it gets awkward at 4 s when speaking (10 s when typing), costs patience when it drags, and a long one gets an in-scene cue ("Chloe looks around the room").
+- **Voice input.** Tap the mic and speak; Groq Whisper (`whisper-large-v3-turbo`) transcribes it, prompted to keep "um", "uh" and "like,". From the word timestamps ActAKT measures *delivery* — pace, the longest pause mid-answer, silence before your first word, filler words — plus trailing off (measured from your mic level in the browser). This is delivery, not emotion detection, which isn't reliable enough to score people on. Voice needs `GROQ_API_KEY`.
+- **The awkwardness monitor.** Silences, long pauses, heavy fillers, short replies to something they shared, and abrupt topic switches make a conversation awkward; follow-up questions, sharing something of your own and common ground ease it. You feel it live as a coarse "Vibe" (calm / a bit awkward / awkward), and the replay draws the full awkwardness line.
+
+---
+
 ## The Debrief: Where Skill Is Earned
 
 Practice without feedback raised confidence while skill dropped in a 2026 RCT (CARE, d = −0.52), so the end of a session is built to earn *accurate* confidence:

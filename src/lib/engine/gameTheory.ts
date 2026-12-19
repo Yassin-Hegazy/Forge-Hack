@@ -126,12 +126,37 @@ function saturationFactor(currentValue: number): number {
  * Translates deterministic engine outputs into a compact behavioral instruction
  * injected into the Character LLM prompt. Never leaks raw game formulas.
  */
+/**
+ * Whether the character asks a question back this turn. Real people don't hand
+ * you the next topic every time: only genuine interest, or a probe / check,
+ * earns a question. Otherwise keeping the conversation going is the user's job.
+ */
+export function shouldAskBack(action: CharacterAction, state: MoodState, outcome: OutcomeStatus): boolean {
+  if (outcome !== "ONGOING") return false;
+  if (action === "PROBE" || action === "DEESCALATE_TEST") return true;
+  if (action === "WARN_CLOCK" || action === "HOLD_FIRM") return false;
+  if (action === "LEAN_IN") return state.interest >= 55;
+  if (action === "SMALL_CONCESSION") return state.interest >= 65;
+  return false;
+}
+
+/** Reply length follows mood: neutral people answer briefly. */
+function lengthRule(state: MoodState, outcome: OutcomeStatus): string {
+  if (outcome !== "ONGOING") return "Length: 2 to 3 sentences.";
+  if (state.patience < 35 || state.interest < 45) {
+    return "Length: one short sentence, sometimes just a few words (\"Yeah, true.\" is fine).";
+  }
+  if (state.interest < 65) return "Length: 1 to 2 sentences.";
+  return "Length: 2 to 3 sentences.";
+}
+
 export function buildCharacterDirective(
   stance: Stance,
   action: CharacterAction,
   state: MoodState,
   outcome: OutcomeStatus,
-  outcomeLabel?: string
+  outcomeLabel?: string,
+  awkwardness?: number
 ): string {
   const stanceTone: Record<Stance, string> = {
     GUARDED:
@@ -191,7 +216,11 @@ export function buildCharacterDirective(
     statusLine,
     `Stance: ${stanceTone[stance]}`,
     `Your move now: ${action} — ${actionCue[action]}`,
-    ...toneRules(state, outcome),
+    lengthRule(state, outcome),
+    shouldAskBack(action, state, outcome)
+      ? `Question back: you may ask ONE question back.`
+      : `Question back: do NOT ask them anything this time. Answer and stop; it's their job to keep it going.`,
+    ...toneRules(state, outcome, awkwardness),
   ].join("\n");
 }
 
@@ -228,17 +257,20 @@ function describeMood(state: MoodState): string {
 }
 
 /** Style rules so the hidden mood is readable from the reply itself. */
-function toneRules(state: MoodState, outcome: OutcomeStatus): string[] {
+function toneRules(state: MoodState, outcome: OutcomeStatus, awkwardness?: number): string[] {
   if (outcome !== "ONGOING") return [];
   const rules: string[] = [];
   if (state.patience < 35) {
-    rules.push("Low patience: at most 2 short sentences, ask nothing back, mention the time.");
+    rules.push("Low patience: keep it short and mention the time.");
+  }
+  if ((awkwardness ?? 0) >= 55) {
+    rules.push("It feels awkward: you're a little uncomfortable, so you give less and might look for a way out.");
   }
   if (state.trust < 40) {
     rules.push("Low trust: question or challenge claims instead of accepting them.");
   }
   if (state.interest >= 65 && state.trust >= 55) {
-    rules.push("You're warming up: it's fine to show it a little (share a detail or ask a follow-up).");
+    rules.push("You're warming up: it's fine to show it a little (share a detail of your own).");
   }
   return rules;
 }
@@ -783,7 +815,8 @@ export function stepEngine(
     characterAction,
     newState,
     outcome,
-    outcomeLabel
+    outcomeLabel,
+    judgeEval.awkwardness ?? meta.awkwardness
   );
 
   const nextRecentMoves = [...meta.recentMoves, move].slice(-RECENT_MOVES_LIMIT);
@@ -798,6 +831,7 @@ export function stepEngine(
     fractureLost,
     cleanStreak,
     trustCeiling,
+    awkwardness: judgeEval.awkwardness ?? meta.awkwardness ?? 0,
     ...(meta.nego ? { nego: meta.nego } : {}),
   };
 
@@ -821,5 +855,6 @@ export function stepEngine(
     triggeredFracture,
     fractureType: openedType && triggeredFracture ? openedType : undefined,
     outcomeLabel,
+    askBack: shouldAskBack(characterAction, newState, outcome),
   };
 }

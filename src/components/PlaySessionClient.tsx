@@ -21,6 +21,13 @@ import {
   type RetryInfo,
   type Snapshot,
 } from "@/lib/debrief";
+import {
+  SILENCE_THRESHOLDS,
+  awkwardLevel,
+  readingGraceMs,
+  type Delivery,
+  type InputMode,
+} from "@/lib/engine/conversationFlow";
 import { ChatInterface } from "./ChatInterface";
 import { ReplayDashboard } from "./ReplayDashboard";
 
@@ -48,7 +55,16 @@ interface StoredSession {
   guesses?: Guesses;
   retry?: RetryInfo;
   calibrationRecorded?: boolean;
+  /** In-scene cues after long silences, keyed by the message count they follow (UI only, never sent). */
+  cues?: Record<string, string>;
 }
+
+const SILENCE_CUES = [
+  "glances at their phone.",
+  "looks around the room.",
+  "goes back to what they were doing.",
+  "shifts in their seat and waits.",
+];
 
 function buildFreshSession(
   character: PublicCharacterProfile,
@@ -98,6 +114,11 @@ export function PlaySessionClient({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [retryCountdown, setRetryCountdown] = useState(0);
   const [hydrated, setHydrated] = useState(false);
+  // Silence clock: when their message appeared, and when you started replying.
+  const [clockStartedAt, setClockStartedAt] = useState<number | null>(null);
+  const [firstInputAt, setFirstInputAt] = useState<number | null>(null);
+  const [inputMode, setInputMode] = useState<InputMode>("text");
+  const [pendingDelivery, setPendingDelivery] = useState<Delivery | null>(null);
 
   // Restore session from sessionStorage on mount so refreshes don't wipe progress
   useEffect(() => {
@@ -140,6 +161,58 @@ export function PlaySessionClient({
     return () => window.clearInterval(timer);
   }, [retryCountdown]);
 
+  const showPrediction =
+    hydrated &&
+    session.engineMeta.turnNumber === 0 &&
+    !session.prediction &&
+    !session.predictionSkipped &&
+    !session.retry;
+  const lastCharacterText =
+    [...session.messages].reverse().find((m) => m.role === "assistant")?.content ?? "";
+  const graceMs = readingGraceMs(lastCharacterText);
+
+  // Start the silence clock whenever it's your turn.
+  useEffect(() => {
+    if (!hydrated || isLoading || session.outcome !== "ONGOING" || showPrediction) return;
+    if (clockStartedAt === null) setClockStartedAt(Date.now());
+  }, [hydrated, isLoading, session.outcome, showPrediction, clockStartedAt, session.messages.length]);
+
+  // A long silence gets a small in-scene cue (no LLM call, never sent to the server).
+  useEffect(() => {
+    if (clockStartedAt === null || firstInputAt !== null || session.outcome !== "ONGOING") return;
+    const key = String(session.messages.length);
+    if (session.cues?.[key]) return;
+    const id = window.setInterval(() => {
+      const silent = Date.now() - clockStartedAt - graceMs;
+      if (silent >= SILENCE_THRESHOLDS[inputMode].long) {
+        const firstName = character.name.split(" ")[0];
+        const cue = `${firstName} ${SILENCE_CUES[session.messages.length % SILENCE_CUES.length]}`;
+        setSession((prev) => ({ ...prev, cues: { ...(prev.cues ?? {}), [key]: cue } }));
+        window.clearInterval(id);
+      }
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [clockStartedAt, firstInputAt, graceMs, inputMode, session.messages.length, session.outcome, session.cues, character.name]);
+
+  function handleDraftChange(value: string) {
+    if (firstInputAt === null && value.trim().length > 0) {
+      setFirstInputAt(Date.now());
+      setInputMode("text");
+    }
+    setDraft(value);
+  }
+
+  function handleVoiceStart() {
+    if (firstInputAt === null) setFirstInputAt(Date.now());
+    setInputMode("voice");
+  }
+
+  function handleTranscript(text: string, delivery: Delivery) {
+    setDraft((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
+    setPendingDelivery(delivery);
+    setErrorMessage(null);
+  }
+
   async function handleSend() {
     const trimmed = draft.trim();
     if (!trimmed || isLoading || retryCountdown > 0 || session.outcome !== "ONGOING") {
@@ -165,6 +238,17 @@ export function PlaySessionClient({
           currentState: session.currentState,
           engineMeta: session.engineMeta,
           stateToken: session.stateToken ?? "",
+          ...(clockStartedAt !== null && firstInputAt !== null
+            ? {
+                timing: {
+                  thinkMs:
+                    firstInputAt - clockStartedAt +
+                    (inputMode === "voice" ? pendingDelivery?.leadingSilenceMs ?? 0 : 0),
+                  mode: inputMode,
+                },
+              }
+            : {}),
+          ...(inputMode === "voice" && pendingDelivery ? { delivery: pendingDelivery } : {}),
         }),
       });
 
@@ -190,8 +274,11 @@ export function PlaySessionClient({
         return;
       }
 
-      // Success: clear draft and commit turn atomically
+      // Success: clear draft, reset the silence clock, and commit turn atomically
       setDraft("");
+      setClockStartedAt(null);
+      setFirstInputAt(null);
+      setPendingDelivery(null);
       setSession((prev) => ({
         ...prev,
         messages: [
@@ -248,6 +335,9 @@ export function PlaySessionClient({
       outcomeLabel: undefined,
       snapshots: prev.snapshots?.slice(0, k),
       guesses: undefined,
+      cues: Object.fromEntries(
+        Object.entries(prev.cues ?? {}).filter(([key]) => Number(key) <= snap.messagesLength)
+      ),
       retry: {
         fromTurn: k,
         original,
@@ -258,6 +348,9 @@ export function PlaySessionClient({
     }));
     setDraft(original.userMessage ?? "");
     setErrorMessage(null);
+    setClockStartedAt(null);
+    setFirstInputAt(null);
+    setPendingDelivery(null);
     setView("chat");
   }
 
@@ -282,6 +375,9 @@ export function PlaySessionClient({
     setDraft("");
     setErrorMessage(null);
     setRetryCountdown(0);
+    setClockStartedAt(null);
+    setFirstInputAt(null);
+    setPendingDelivery(null);
     setView("chat");
     try {
       window.sessionStorage.removeItem(storageKey);
@@ -333,7 +429,7 @@ export function PlaySessionClient({
           character={character}
           messages={session.messages}
           draft={draft}
-          onDraftChange={setDraft}
+          onDraftChange={handleDraftChange}
           onSend={handleSend}
           onEndEarly={() => setView("replay")}
           onViewReplay={() => setView("replay")}
@@ -346,12 +442,16 @@ export function PlaySessionClient({
           errorMessage={errorMessage}
           retryCountdown={retryCountdown}
           providerBadge={providerBadge}
-          showPrediction={
-            hydrated &&
-            session.engineMeta.turnNumber === 0 &&
-            !session.prediction &&
-            !session.predictionSkipped &&
-            !session.retry
+          showPrediction={showPrediction}
+          cues={session.cues}
+          silence={{ startedAt: clockStartedAt, graceMs, mode: inputMode, stopped: firstInputAt !== null || isLoading }}
+          onVoiceStart={handleVoiceStart}
+          onTranscript={handleTranscript}
+          onVoiceError={(m) => setErrorMessage(m)}
+          vibe={
+            session.engineMeta.turnNumber > 0
+              ? awkwardLevel(session.engineMeta.awkwardness ?? 0)
+              : undefined
           }
           onPredict={(p) => setSession((prev) => ({ ...prev, prediction: p }))}
           onSkipPrediction={() => setSession((prev) => ({ ...prev, predictionSkipped: true }))}

@@ -144,6 +144,8 @@ export interface EngineMeta {
   cleanStreak?: number;
   /** Integrity breach: trust can't exceed this for the rest of the session. */
   trustCeiling?: number | null;
+  /** Running awkwardness of the conversation, 0..100 (decays each turn). */
+  awkwardness?: number;
   /** Negotiation offer state (negotiation characters only). */
   nego?: NegoState;
 }
@@ -334,6 +336,8 @@ export interface JudgeEvaluation {
   ask?: NegotiationAsk;
   /** Negotiation: the user clearly accepted the character's latest offer. */
   acceptsOffer?: boolean;
+  /** Running awkwardness after this turn (computed in conversationFlow.ts). */
+  awkwardness?: number;
 }
 
 /** Complete deterministic result of advancing the game-theory engine by one turn. */
@@ -357,6 +361,8 @@ export interface EngineStepResult {
   triggeredFracture: boolean;
   /** Human outcome text on a final turn (computed for negotiations). */
   outcomeLabel?: string;
+  /** Whether the character may ask a question back this turn. */
+  askBack?: boolean;
   /** Type of the fracture opened this turn, if any. */
   fractureType?: TrustBasis;
   /** Negotiation characters only. */
@@ -392,6 +398,16 @@ export interface TurnRecord {
   betterReply?: string;
   fractureType?: TrustBasis;
   negotiation?: NegotiationTurnInfo;
+  /** Silence before replying and how the user replied. */
+  timing?: { thinkMs: number; mode: "text" | "voice"; silenceLevel: "none" | "awkward" | "long"; silentMs: number };
+  /** Voice delivery metrics, when the user spoke. */
+  delivery?: {
+    durationMs: number; words: number; wpm: number; fillers: number;
+    longestPauseMs: number; leadingSilenceMs: number; trailingOff?: boolean;
+  };
+  deliveryNotes?: string[];
+  /** Running awkwardness after this turn (0..100). */
+  awkwardness?: number;
 }
 
 export type TurningPointKind =

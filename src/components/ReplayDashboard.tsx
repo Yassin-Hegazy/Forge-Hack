@@ -434,6 +434,26 @@ export function ReplayDashboard({
                         {t.negotiation.decision !== "WALK" && t.negotiation.termsText}
                       </p>
                     )}
+                    {(t.timing || t.delivery) && (
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-zinc-400">
+                        {t.timing && (
+                          <span className={t.timing.silenceLevel === "none" ? "" : t.timing.silenceLevel === "awkward" ? "text-amber-300" : "text-rose-300"}>
+                            {t.timing.mode === "voice" ? "Spoke" : "Typed"} after{" "}
+                            {(t.timing.silentMs / 1000).toFixed(1)}s of silence
+                            {t.timing.silenceLevel === "awkward" ? " (awkward)" : t.timing.silenceLevel === "long" ? " (long)" : ""}
+                          </span>
+                        )}
+                        {t.delivery && t.delivery.wpm > 0 && <span>{Math.round(t.delivery.wpm)} words/min</span>}
+                        {t.awkwardness !== undefined && <span>Awkwardness {t.awkwardness}</span>}
+                      </div>
+                    )}
+                    {t.deliveryNotes && t.deliveryNotes.length > 0 && (
+                      <ul className="list-disc pl-5 text-zinc-400">
+                        {t.deliveryNotes.map((n, i) => (
+                          <li key={i}>{n}</li>
+                        ))}
+                      </ul>
+                    )}
                     {t.fractureType && (
                       <p className="text-rose-300">
                         {t.fractureType === "integrity"

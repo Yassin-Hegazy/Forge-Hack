@@ -32,6 +32,7 @@ export const EngineMetaSchema = z.object({
   fractureLost: z.number().min(0).max(100).optional(),
   cleanStreak: z.number().int().min(0).max(10).optional(),
   trustCeiling: z.number().min(0).max(100).nullable().optional(),
+  awkwardness: z.number().min(0).max(100).optional(),
   nego: z
     .object({
       offer: z.partialRecord(z.enum(NEGO_ISSUE_IDS), z.number().min(0)),
@@ -60,6 +61,21 @@ export const TurnRequestSchema = z.object({
     .max(40),
   currentState: MoodSchema,
   engineMeta: EngineMetaSchema,
+  /** Client-measured timing and voice delivery (not signed: faking it only fools yourself). */
+  timing: z
+    .object({ thinkMs: z.number().min(0).max(3_600_000), mode: z.enum(["text", "voice"]) })
+    .optional(),
+  delivery: z
+    .object({
+      durationMs: z.number().min(0).max(120_000),
+      words: z.number().int().min(0).max(1000),
+      wpm: z.number().min(0).max(600),
+      fillers: z.number().int().min(0).max(500),
+      longestPauseMs: z.number().min(0).max(120_000),
+      leadingSilenceMs: z.number().min(0).max(120_000),
+      trailingOff: z.boolean().optional(),
+    })
+    .optional(),
   /** Server-issued HMAC over state + meta + conversation so far. */
   stateToken: z.string().max(200).optional(),
 });

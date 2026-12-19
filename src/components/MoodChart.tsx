@@ -36,6 +36,7 @@ interface ChartDatum {
   payoff: number;
   payoffDelta: number;
   move?: string;
+  awkwardness: number;
 }
 
 function CustomTooltip({
@@ -79,6 +80,12 @@ function CustomTooltip({
             {d.interest}
           </span>
         </div>
+        {d.awkwardness > 0 && (
+          <div className="flex items-center justify-between gap-5">
+            <span className="text-rose-300">Awkwardness</span>
+            <span className="font-mono font-medium text-zinc-100">{d.awkwardness}</span>
+          </div>
+        )}
         <div className="mt-1 flex items-center justify-between gap-5 border-t border-zinc-800 pt-1">
           <span className="text-violet-300">Willingness</span>
           <span className="font-mono font-semibold text-violet-200">
@@ -123,7 +130,9 @@ export function MoodChart({
     payoff: t.payoffAfter,
     payoffDelta: t.payoffDelta,
     move: t.move,
+    awkwardness: t.awkwardness ?? 0,
   }));
+  const hasAwkwardness = turns.some((t) => (t.awkwardness ?? 0) > 0);
 
   const tpColor = (kind: TurningPoint["kind"]) => {
     if (kind === "BREAKTHROUGH" || kind === "RECOVERY") return "#10b981";
@@ -162,6 +171,12 @@ export function MoodChart({
             <span className="h-0.5 w-3.5 border-t-2 border-dashed border-violet-400" />
             Willingness
           </span>
+          {hasAwkwardness && (
+            <span className="inline-flex items-center gap-1.5 text-rose-300">
+              <span className="h-0.5 w-3.5 border-t-2 border-dotted border-rose-400" />
+              Awkwardness
+            </span>
+          )}
         </div>
       </div>
 
@@ -247,6 +262,19 @@ export function MoodChart({
               dot={{ r: 3.5, fill: "#38bdf8" }}
               activeDot={{ r: 5 }}
             />
+
+            {hasAwkwardness && (
+              <Line
+                type="monotone"
+                dataKey="awkwardness"
+                name="Awkwardness"
+                stroke="#fb7185"
+                strokeWidth={1.8}
+                strokeDasharray="2 4"
+                dot={false}
+                activeDot={{ r: 4 }}
+              />
+            )}
 
             {/* Willingness index curve */}
             <Line

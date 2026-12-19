@@ -18,6 +18,9 @@ import type {
 } from "@/lib/types";
 import type { Prediction } from "@/lib/debrief";
 import { PreChatPrediction } from "./DebriefPanels";
+import { SilenceRing } from "./SilenceRing";
+import { VoiceInput } from "./VoiceInput";
+import type { AwkwardLevel, Delivery, InputMode } from "@/lib/engine/conversationFlow";
 
 interface ChatInterfaceProps {
   scenario: PublicScenario;
@@ -42,6 +45,14 @@ interface ChatInterfaceProps {
   onSkipPrediction?: () => void;
   /** Set while the user is redoing this turn. */
   retryFromTurn?: number;
+  /** In-scene cues after long silences, keyed by the message count they follow. */
+  cues?: Record<string, string>;
+  silence?: { startedAt: number | null; graceMs: number; mode: InputMode; stopped: boolean };
+  onVoiceStart?: () => void;
+  onTranscript?: (text: string, delivery: Delivery) => void;
+  onVoiceError?: (message: string) => void;
+  /** Coarse, felt awkwardness ("calm" / "a bit awkward" / "awkward"). */
+  vibe?: AwkwardLevel;
   /** Negotiation: the binding terms, rendered by the app (not the AI). */
   offerCard?: { title: string; text: string; tone: "offer" | "deal" | "final" | "withdrawn" };
 }
@@ -99,6 +110,12 @@ export function ChatInterface({
   onSkipPrediction,
   retryFromTurn,
   offerCard,
+  cues,
+  silence,
+  onVoiceStart,
+  onTranscript,
+  onVoiceError,
+  vibe,
 }: ChatInterfaceProps) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const isFinished = outcome !== "ONGOING";
@@ -158,6 +175,21 @@ export function ChatInterface({
             </span>
           </div>
 
+          {vibe && (
+            <span
+              title="How the conversation feels: silences, pauses, short replies and topic jumps make it awkward"
+              className={`rounded-lg border px-2.5 py-1.5 text-xs ${
+                vibe === "awkward"
+                  ? "border-rose-500/40 bg-rose-500/10 text-rose-200"
+                  : vibe === "a bit awkward"
+                    ? "border-amber-500/40 bg-amber-500/10 text-amber-200"
+                    : "border-zinc-800 bg-zinc-900 text-zinc-300"
+              }`}
+            >
+              Vibe: {vibe}
+            </span>
+          )}
+
           {turnNumber >= 1 && !isFinished && (
             <button
               type="button"
@@ -193,9 +225,10 @@ export function ChatInterface({
       <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
         {messages.map((msg, idx) => {
           const isUser = msg.role === "user";
+          const cue = cues?.[String(idx + 1)];
           return (
+            <div key={idx} className="space-y-2">
             <div
-              key={idx}
               className={`flex ${isUser ? "justify-end" : "justify-start"}`}
             >
               <div
@@ -212,6 +245,8 @@ export function ChatInterface({
                 )}
                 <p className="whitespace-pre-wrap">{msg.content}</p>
               </div>
+            </div>
+            {cue && <p className="text-center text-xs italic text-zinc-500">{cue}</p>}
             </div>
           );
         })}
@@ -316,6 +351,14 @@ export function ChatInterface({
       ) : (
         <div className="border-t border-zinc-800 bg-zinc-950/80 p-4">
           <div className="flex items-end gap-2.5">
+            {silence && (
+              <SilenceRing
+                startedAt={silence.startedAt}
+                graceMs={silence.graceMs}
+                mode={silence.mode}
+                stopped={silence.stopped}
+              />
+            )}
             <textarea
               value={draft}
               onChange={(e) => onDraftChange(e.target.value)}
@@ -323,9 +366,17 @@ export function ChatInterface({
               rows={2}
               maxLength={1500}
               disabled={isLoading}
-              placeholder="Write your reply... Read their tone and choose your move carefully (Enter to send)"
+              placeholder="Type or tap the mic to speak... (Enter to send)"
               className="flex-1 resize-none rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 outline-none transition focus:border-violet-500/60 disabled:opacity-60"
             />
+            {onVoiceStart && onTranscript && onVoiceError && (
+              <VoiceInput
+                disabled={isLoading || retryCountdown > 0}
+                onStart={onVoiceStart}
+                onTranscript={onTranscript}
+                onError={onVoiceError}
+              />
+            )}
             <button
               type="button"
               onClick={onSend}

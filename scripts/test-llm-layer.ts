@@ -10,9 +10,13 @@ import { createInitialEngineState, stepEngine } from "../src/lib/engine/gameTheo
 import { buildEvaluation, buildJudgeMessages, parseJudgeOutput, verifyAsk } from "../src/lib/llm/judge";
 import { deriveMove, deriveTrustBasis, scoreChecklist } from "../src/lib/engine/behaviours";
 import { initNego, stepWithNegotiation } from "../src/lib/engine/negotiation";
-import { buildCharacterMessages, checkCharacterReply } from "../src/lib/llm/character";
+import { buildCharacterMessages, checkCharacterReply, stripTrailingQuestions } from "../src/lib/llm/character";
 import { extractFigures, redactFigures, scrubDisallowedFigures } from "../src/lib/llm/figures";
 import { POST } from "../src/app/api/turn/route";
+import { POST as transcribePOST } from "../src/app/api/transcribe/route";
+import { buildCharacterDirective, shouldAskBack } from "../src/lib/engine/gameTheory";
+import { assessTurnFlow, awkwardLevel, countFillers, measureSilence, readingGraceMs } from "../src/lib/engine/conversationFlow";
+import { deliveryFromTranscript } from "../src/lib/llm/stt";
 import { signState } from "../src/lib/stateToken";
 import { checkRateLimit, resetRateLimit } from "../src/lib/rateLimit";
 import { isFailoverError } from "../src/lib/llm/client";
@@ -399,6 +403,82 @@ async function main() {
     reason: "x", tip: "", move: "CURIOSITY", deltas: { trust: 5, patience: 2, interest: 5 },
   }, maya.gameTheory, maya.outcomeLabels, maya.negotiation!);
   assert.equal(timeUp.negotiation!.decision, "FINAL_OFFER", "Time up without agreement -> final offer, not a deal");
+
+  // 11. Realism: questions back only when the engine allows them
+  assert.equal(stripTrailingQuestions("That's clever. I use a timer. What's your go-to drink?"), "That's clever. I use a timer.");
+  assert.equal(stripTrailingQuestions("Wait, what do you mean?"), "Wait, what do you mean?", "A pure question is kept");
+  assert.equal(shouldAskBack("HOLD_FIRM", { trust: 60, patience: 60, interest: 70 }, "ONGOING"), false);
+  assert.equal(shouldAskBack("PROBE", { trust: 40, patience: 60, interest: 40 }, "ONGOING"), true);
+  assert.equal(shouldAskBack("LEAN_IN", { trust: 60, patience: 60, interest: 40 }, "ONGOING"), false, "Low interest: no question back");
+  assert.equal(shouldAskBack("LEAN_IN", { trust: 60, patience: 60, interest: 70 }, "ONGOING"), true);
+  const neutralDirective = buildCharacterDirective("GUARDED", "HOLD_FIRM", { trust: 50, patience: 60, interest: 40 }, "ONGOING");
+  assert.ok(neutralDirective.includes("do NOT ask them anything"));
+  assert.ok(neutralDirective.includes("one short sentence"));
+
+  // 12. Silence: reading time never counts; voice gets awkward at 4s, typing at 10s
+  const msg = "Oh hey, go ahead and take that chair, nobody is sitting there."; // 12 words
+  const grace = readingGraceMs(msg);
+  assert.equal(measureSilence({ thinkMs: grace + 2000, mode: "voice" }, msg).level, "none");
+  assert.equal(measureSilence({ thinkMs: grace + 5000, mode: "voice" }, msg).level, "awkward");
+  assert.equal(measureSilence({ thinkMs: grace + 5000, mode: "text" }, msg).level, "none", "Typing gets more slack");
+  assert.equal(measureSilence({ thinkMs: grace + 31000, mode: "text" }, msg).level, "long");
+
+  const longMsg = msg + " Rough week for you too, or just hiding from class?";
+  const awkwardTurn = assessTurnFlow({
+    timing: { thinkMs: readingGraceMs(longMsg) + 6000, mode: "voice" },
+    lastCharacterMessage: longMsg,
+    userText: "yeah",
+    credited: { vague_or_evasive: 1 },
+    prevAwkwardness: 0,
+  });
+  assert.ok(awkwardTurn.extraDeltas.patience < 0, "Awkward silence costs patience");
+  assert.ok(awkwardTurn.awkwardness >= 25, "Silence + short vague reply feels awkward");
+  const smoothTurn = assessTurnFlow({
+    timing: { thinkMs: grace + 500, mode: "voice" },
+    lastCharacterMessage: msg,
+    userText: "Ha, thanks. What's the typography assignment, a poster or a whole typeface?",
+    credited: { follows_up_on_last_message: 1, answers_what_was_asked: 1 },
+    prevAwkwardness: awkwardTurn.awkwardness,
+  });
+  assert.ok(smoothTurn.awkwardness < awkwardTurn.awkwardness, "A good follow-up eases the awkwardness");
+  assert.equal(awkwardLevel(10), "calm");
+  assert.equal(awkwardLevel(60), "awkward");
+
+  // 13. Voice delivery from Whisper word timestamps
+  assert.equal(countFillers("I, um, like, think, uh, you know, it works"), 4);
+  const delivery = deliveryFromTranscript({
+    text: "Um, so I built a parser. Uh, it was fast.",
+    duration: 6,
+    words: [
+      { word: "Um", start: 1.2, end: 1.5 }, { word: "so", start: 1.6, end: 1.8 }, { word: "I", start: 1.9, end: 2.0 },
+      { word: "built", start: 2.0, end: 2.3 }, { word: "a", start: 2.3, end: 2.4 }, { word: "parser", start: 2.4, end: 2.8 },
+      { word: "Uh", start: 6.0, end: 6.2 }, { word: "it", start: 6.3, end: 6.4 }, { word: "was", start: 6.4, end: 6.6 }, { word: "fast", start: 6.6, end: 7.0 },
+    ],
+  });
+  assert.equal(delivery.delivery.leadingSilenceMs, 1200);
+  assert.equal(delivery.delivery.longestPauseMs, 3200);
+  assert.equal(delivery.delivery.fillers, 2);
+  const pausedTurn = assessTurnFlow({ delivery: delivery.delivery, lastCharacterMessage: msg, userText: delivery.text, credited: {}, prevAwkwardness: 0 });
+  assert.ok(pausedTurn.deliveryNotes.some((n) => n.includes("paused")), "Long mid-answer pause is coached");
+
+  // 14. Timing flows through the API and the awkwardness is signed into the state
+  resetRateLimit();
+  const timedRes = await post({ ...turnBody(), timing: { thinkMs: 40000, mode: "text" } });
+  assert.equal(timedRes.status, 200);
+  const timed = await timedRes.json();
+  assert.equal(timed.turnRecord.timing.silenceLevel, "long");
+  assert.ok(timed.turnRecord.ruleTrace.some((r: string) => r.includes("Long silence")));
+  assert.ok(typeof timed.nextMeta.awkwardness === "number");
+
+  // 15. Voice route without a Groq key answers clearly
+  const sttReq = new Request("http://localhost:3000/api/transcribe", { method: "POST", body: (() => { const f = new FormData(); f.append("audio", new Blob([new Uint8Array(2000)], { type: "audio/webm" }), "speech"); return f; })() });
+  const sttRes = await transcribePOST(sttReq);
+  assert.equal(sttRes.status, 503);
+  assert.equal((await sttRes.json()).code, "VOICE_UNAVAILABLE");
+  const sttEmpty = await transcribePOST(new Request("http://localhost:3000/api/transcribe", { method: "POST", body: new FormData() }));
+  assert.equal(sttEmpty.status, 400);
+
+  console.log("✓ Realism, silence clock, awkwardness, voice delivery and transcribe route passed");
 
   console.log(
     `✓ /api/turn pipeline: signed state, tamper rejection, rate limit, failover, negative evidence, no deal without your number (move=${data.turnRecord.move}, payoff ${init.payoff}->${data.turnRecord.payoffAfter})`

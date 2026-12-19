@@ -6,7 +6,8 @@ import { generateCharacterReply } from "@/lib/llm/character";
 import { ProviderConfigError, ProviderUnavailableError, RateLimitError } from "@/lib/llm/client";
 import { checkRateLimit, clientKey } from "@/lib/rateLimit";
 import { evaluateUserTurn } from "@/lib/llm/judge";
-import { type TurnRecord } from "@/lib/types";
+import { BEHAVIOURS, type BehaviourId, type Checklist, type TurnRecord } from "@/lib/types";
+import { assessTurnFlow } from "@/lib/engine/conversationFlow";
 import { TurnRequestSchema } from "@/lib/schemas";
 import { signState, verifyState } from "@/lib/stateToken";
 
@@ -46,7 +47,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { scenarioId, characterId, messages, currentState, engineMeta, stateToken } =
+  const { scenarioId, characterId, messages, currentState, engineMeta, stateToken, timing, delivery } =
     parsed.data;
 
   const lastMessage = messages[messages.length - 1];
@@ -96,6 +97,28 @@ export async function POST(request: Request) {
       currentState,
       messages,
     });
+
+    // 1b. CONVERSATION FLOW — silence before replying, voice delivery, awkwardness
+    const credited: Checklist = {};
+    for (const b of evaluation.behaviours ?? []) {
+      if (b.credited && (BEHAVIOURS as readonly string[]).includes(b.id)) {
+        credited[b.id as BehaviourId] = b.level;
+      }
+    }
+    const flow = assessTurnFlow({
+      timing,
+      delivery,
+      lastCharacterMessage: messages.length >= 2 ? messages[messages.length - 2].content : "",
+      userText: lastMessage.content,
+      credited,
+      prevAwkwardness: engineMeta.awkwardness ?? 0,
+    });
+    evaluation.deltas = {
+      trust: evaluation.deltas.trust + flow.extraDeltas.trust,
+      patience: evaluation.deltas.patience + flow.extraDeltas.patience,
+      interest: evaluation.deltas.interest + flow.extraDeltas.interest,
+    };
+    evaluation.awkwardness = flow.awkwardness;
 
     // 2. GAME-THEORY ENGINE (pure TypeScript) — updates hidden state, payoff, stance, outcome
     // Negotiation characters run the numeric offer model around the mood engine.
@@ -151,7 +174,7 @@ export async function POST(request: Request) {
       stance: engineResult.stance,
       characterAction: engineResult.characterAction,
       outcome: engineResult.outcome,
-      ruleTrace: engineResult.ruleTrace,
+      ruleTrace: [...flow.trace, ...engineResult.ruleTrace],
       backfired: engineResult.backfired,
       repairedTrust: engineResult.repairedTrust,
       triggeredFracture: engineResult.triggeredFracture,
@@ -160,6 +183,12 @@ export async function POST(request: Request) {
       betterReply: evaluation.betterReply,
       fractureType: engineResult.fractureType,
       negotiation: engineResult.negotiation,
+      ...(timing && flow.silence
+        ? { timing: { ...timing, silenceLevel: flow.silence.level, silentMs: flow.silence.silentMs } }
+        : {}),
+      ...(delivery ? { delivery } : {}),
+      ...(flow.deliveryNotes.length ? { deliveryNotes: flow.deliveryNotes } : {}),
+      awkwardness: flow.awkwardness,
     };
 
     const nextStateToken = signState({

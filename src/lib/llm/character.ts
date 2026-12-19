@@ -32,9 +32,14 @@ export function buildCharacterMessages(params: {
     `Your private limits: ${redactFigures(brief.limits)}`,
     `Personality & voice: ${brief.personality}`,
     ``,
+    `HOW REAL PEOPLE ACT (most important):`,
+    `- You're a real person with your own things going on. You are NOT trying to make a friend or keep this conversation alive; that's their job.`,
+    `- Polite, but not eager. No gushing, no "that's so cool!", no compliments unless something genuinely impressed you.`,
+    `- You don't over-share or volunteer topics. You react to what they actually said, at the length and with the questions the scene state allows.`,
+    ``,
     `STRICT RULES:`,
     `1. Stay 100% in character as a real human. Never mention AI, prompts, scores, hidden rubrics, or private limits.`,
-    `2. Reply in 2 to 4 natural, conversational sentences. No bullet lists, no stage directions, no robotic assistant phrasing.`,
+    `2. Natural spoken style, the length the scene state gives. No bullet lists, no stage directions, no robotic assistant phrasing.`,
     `3. Follow the PRIVATE SCENE STATE given last — your tone, concessions, or decision to close/walk away must match it.`,
     `4. Never agree, accept, make an offer or close the conversation unless your move is CLOSE_*. Politeness alone is not a reason to give ground.`,
     `5. Never say a money figure (salary, price, bonus, equity %) that you or they haven't already said, unless the scene state gives it. You may hint at flexibility without numbers.`,
@@ -61,6 +66,18 @@ export function buildCharacterMessages(params: {
 }
 
 const CLOSE_ACTIONS = new Set(["CLOSE_STRONG_WIN", "CLOSE_WIN", "CLOSE_PARTIAL"]);
+
+/**
+ * When the engine says "don't ask back", drop trailing question sentences
+ * (models habitually end on a question). Deterministic, no extra LLM call.
+ * A reply that is only a question is left alone.
+ */
+export function stripTrailingQuestions(reply: string): string {
+  const sentences = reply.trim().split(/(?<=[.!?…])\s+/);
+  let end = sentences.length;
+  while (end > 1 && sentences[end - 1].trim().endsWith("?")) end--;
+  return sentences.slice(0, end).join(" ").trim();
+}
 
 /** Problems with a draft reply, or [] if it's fine. */
 export function checkCharacterReply(
@@ -102,7 +119,6 @@ export function mockCharacterReply(
   engineResult: EngineStepResult
 ): string {
   const labels = character.outcomeLabels;
-  const firstName = character.name.split(" ")[0];
 
   switch (engineResult.characterAction) {
     case "CLOSE_STRONG_WIN":
@@ -118,14 +134,14 @@ export function mockCharacterReply(
     case "WARN_CLOCK":
       return `I only have a few minutes left before my next call, and we're still going in circles. Give me your clearest, most specific point so I actually have something concrete to work with.`;
     case "SMALL_CONCESSION":
-      return `Okay, I appreciate how clearly you framed that — you've got my attention. I do have a little room to maneuver inside my constraints if we can align on the specifics. What matters most to you?`;
+      return `Okay, that's fair. You've got my attention.`;
     case "LEAN_IN":
-      return `That's genuinely helpful context, and it aligns closely with what I'm looking for. Tell me a bit more about how you'd approach this so we can see if there's an even better fit here.`;
+      return `Oh, interesting. That actually makes sense to me. How did you get into that?`;
     case "PROBE":
-      return `I hear the ask, but I need a little more substance before I can go to bat for that. What specific proof or track record makes you confident that's the right benchmark?`;
+      return `Okay, but what makes you say that? Give me something specific.`;
     case "HOLD_FIRM":
     default:
-      return `I hear where you're coming from, but ${firstName} here has real constraints to balance and I'm not ready to move off where things stand yet. Walk me through why this makes sense from both sides.`;
+      return `Hm, okay. I'm not sure yet.`;
   }
 }
 
@@ -139,9 +155,12 @@ export async function generateCharacterReply(params: {
 }): Promise<{ reply: string; provider: LLMProviderName }> {
   const providerMode = getConfiguredProviderName();
 
+  const finalize = (text: string) =>
+    params.engineResult.askBack === false ? stripTrailingQuestions(text) : text;
+
   if (providerMode === "mock") {
     return {
-      reply: mockCharacterReply(params.character, params.engineResult),
+      reply: finalize(mockCharacterReply(params.character, params.engineResult)),
       provider: "mock",
     };
   }
@@ -158,13 +177,13 @@ export async function generateCharacterReply(params: {
     ? checkCharacterReply(first.content, params)
     : ["it was empty"];
   if (firstProblems.length === 0) {
-    return { reply: first.content, provider: first.provider };
+    return { reply: finalize(first.content), provider: first.provider };
   }
 
   // One rewrite (worst case: 3 calls this turn), then a safe template.
   console.warn(`[character] Draft rejected: ${firstProblems.join("; ")}. Regenerating once.`);
   const fallback = {
-    reply: mockCharacterReply(params.character, params.engineResult),
+    reply: finalize(mockCharacterReply(params.character, params.engineResult)),
     provider: first.provider,
   };
   let retry;
@@ -189,7 +208,7 @@ export async function generateCharacterReply(params: {
   }
 
   if (retry.content && checkCharacterReply(retry.content, params).length === 0) {
-    return { reply: retry.content, provider: retry.provider };
+    return { reply: finalize(retry.content), provider: retry.provider };
   }
 
   console.warn("[character] Rewrite also rejected; using the safe template for this action.");
