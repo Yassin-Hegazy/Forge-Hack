@@ -13,6 +13,14 @@ import type {
   PublicScenario,
   TurnRecord,
 } from "@/lib/types";
+import {
+  recordCalibration,
+  toPredicted,
+  type Guesses,
+  type Prediction,
+  type RetryInfo,
+  type Snapshot,
+} from "@/lib/debrief";
 import { ChatInterface } from "./ChatInterface";
 import { ReplayDashboard } from "./ReplayDashboard";
 
@@ -30,6 +38,13 @@ interface StoredSession {
   engineMeta: EngineMeta;
   outcome: OutcomeStatus;
   outcomeLabel?: string;
+  /** Engine state after each turn (index = turn number) for "retry from here". */
+  snapshots?: Snapshot[];
+  prediction?: Prediction | null;
+  predictionSkipped?: boolean;
+  guesses?: Guesses;
+  retry?: RetryInfo;
+  calibrationRecorded?: boolean;
 }
 
 function buildFreshSession(
@@ -55,6 +70,8 @@ function buildFreshSession(
     engineMeta: init.meta,
     outcome: "ONGOING",
     outcomeLabel: undefined,
+    snapshots: [{ currentState: init.state, engineMeta: init.meta, messagesLength: 1 }],
+    prediction: null,
   };
 }
 
@@ -169,6 +186,7 @@ export function PlaySessionClient({
       // Success: clear draft and commit turn atomically
       setDraft("");
       setSession((prev) => ({
+        ...prev,
         messages: [
           ...prev.messages,
           { role: "user", content: trimmed },
@@ -179,6 +197,18 @@ export function PlaySessionClient({
         engineMeta: data.nextMeta as EngineMeta,
         outcome: data.outcome as OutcomeStatus,
         outcomeLabel: data.outcomeLabel as string | undefined,
+        snapshots: prev.snapshots
+          ? [
+              ...prev.snapshots,
+              {
+                currentState: data.nextState as MoodState,
+                engineMeta: data.nextMeta as EngineMeta,
+                messagesLength: prev.messages.length + 2,
+              },
+            ]
+          : undefined,
+        // A sent message without a prediction counts as skipping it.
+        predictionSkipped: prev.prediction ? prev.predictionSkipped : true,
       }));
     } catch {
       setErrorMessage(
@@ -188,6 +218,53 @@ export function PlaySessionClient({
       setIsLoading(false);
     }
   }
+
+  /**
+   * Rewind to just before turn k, with the original reply in the box to edit.
+   * The original turn is kept so the replay can show both versions side by side.
+   */
+  function handleRetryFromTurn(k: number) {
+    const snap = session.snapshots?.[k - 1];
+    const original = session.turns.find((t) => t.turnNumber === k);
+    if (!snap || !original) return;
+    const last = session.turns[session.turns.length - 1];
+    setSession((prev) => ({
+      ...prev,
+      messages: prev.messages.slice(0, snap.messagesLength),
+      turns: prev.turns.filter((t) => t.turnNumber < k),
+      currentState: snap.currentState,
+      engineMeta: snap.engineMeta,
+      outcome: "ONGOING",
+      outcomeLabel: undefined,
+      snapshots: prev.snapshots?.slice(0, k),
+      guesses: undefined,
+      retry: {
+        fromTurn: k,
+        original,
+        originalOutcome: prev.outcome,
+        originalFinalPayoff: last.payoffAfter,
+        originalOutcomeLabel: prev.outcomeLabel,
+      },
+    }));
+    setDraft(original.userMessage ?? "");
+    setErrorMessage(null);
+    setView("chat");
+  }
+
+  // Record predicted vs actual once per first run (retries don't count).
+  useEffect(() => {
+    if (!hydrated || session.calibrationRecorded || session.retry) return;
+    const actual = toPredicted(session.outcome);
+    if (!actual || !session.prediction) return;
+    recordCalibration({
+      characterId: character.id,
+      predicted: session.prediction.outcome,
+      confidence: session.prediction.confidence,
+      actual,
+      at: Date.now(),
+    });
+    setSession((prev) => ({ ...prev, calibrationRecorded: true }));
+  }, [hydrated, session.outcome, session.prediction, session.calibrationRecorded, session.retry, character.id]);
 
   function handleReset() {
     const fresh = buildFreshSession(character, initialSnapshot);
@@ -237,6 +314,20 @@ export function PlaySessionClient({
           errorMessage={errorMessage}
           retryCountdown={retryCountdown}
           providerBadge={providerBadge}
+          showPrediction={
+            hydrated &&
+            session.engineMeta.turnNumber === 0 &&
+            !session.prediction &&
+            !session.predictionSkipped &&
+            !session.retry
+          }
+          onPredict={(p) => setSession((prev) => ({ ...prev, prediction: p }))}
+          onSkipPrediction={() => setSession((prev) => ({ ...prev, predictionSkipped: true }))}
+          retryFromTurn={
+            session.retry && session.engineMeta.turnNumber === session.retry.fromTurn - 1
+              ? session.retry.fromTurn
+              : undefined
+          }
         />
       ) : (
         <ReplayDashboard
@@ -244,8 +335,14 @@ export function PlaySessionClient({
           character={character}
           turns={session.turns}
           outcomeLabel={session.outcomeLabel}
+          outcome={session.outcome}
           onBackToChat={() => setView("chat")}
           onRetry={handleReset}
+          prediction={session.prediction}
+          guesses={session.guesses}
+          onReveal={(g) => setSession((prev) => ({ ...prev, guesses: g }))}
+          retry={session.retry}
+          onRetryFromTurn={session.snapshots ? handleRetryFromTurn : undefined}
         />
       )}
     </main>

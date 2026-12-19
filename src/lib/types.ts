@@ -298,6 +298,8 @@ export interface PublicCharacterProfile {
   maxTurns: number;
   /** Only what the end-of-session replay draws as reference lines. */
   replayThresholds: { winThreshold: number; reservationValue: number };
+  /** Negotiation only: the main issue's PUBLIC opening (never the limit). */
+  negotiationMain?: { label: string; unit: "usd" | "percent" | "flag"; open: number };
 }
 
 /** Turn-0 engine snapshot, computed on the server and passed to the client. */

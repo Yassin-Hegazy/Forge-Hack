@@ -19,6 +19,13 @@ import type {
   TurnRecord,
 } from "@/lib/types";
 import { BehaviourChips, TryInstead } from "./BehaviourChips";
+import {
+  CalibrationPanel,
+  GuessComparison,
+  PredictTurningPoints,
+  RetryComparison,
+} from "./DebriefPanels";
+import type { Guesses, Prediction, RetryInfo } from "@/lib/debrief";
 import { MoodChart } from "./MoodChart";
 import { TurningPointList } from "./TurningPointList";
 
@@ -27,8 +34,15 @@ interface ReplayDashboardProps {
   character: PublicCharacterProfile;
   turns: TurnRecord[];
   outcomeLabel?: string;
+  outcome: OutcomeStatus;
   onBackToChat: () => void;
   onRetry: () => void;
+  prediction?: Prediction | null;
+  guesses?: Guesses;
+  onReveal: (g: Guesses) => void;
+  retry?: RetryInfo;
+  /** Undefined when this session can't rewind (e.g. restored from an older save). */
+  onRetryFromTurn?: (turnNumber: number) => void;
 }
 
 const OUTCOME_META: Record<
@@ -67,8 +81,14 @@ export function ReplayDashboard({
   character,
   turns,
   outcomeLabel,
+  outcome,
   onBackToChat,
   onRetry,
+  prediction,
+  guesses,
+  onReveal,
+  retry,
+  onRetryFromTurn,
 }: ReplayDashboardProps) {
   const summary = useMemo(
     () => analyzeSession(turns, character.replayThresholds),
@@ -91,6 +111,37 @@ export function ReplayDashboard({
   const outcomeMeta = OUTCOME_META[summary.outcome];
   const lastNego = [...turns].reverse().find((t) => t.negotiation)?.negotiation;
   const userTurns = turns.filter((t) => t.turnNumber > 0);
+
+  // Predict -> reveal: nothing that shows the hidden mood is rendered until the
+  // user has made their own call about the turning points.
+  if (userTurns.length >= 2 && !guesses) {
+    return (
+      <div className="space-y-6 pb-12">
+        <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide ${outcomeMeta.style}`}>
+                <Sparkles className="h-3.5 w-3.5" />
+                {outcomeMeta.badge}
+              </span>
+              <h1 className="mt-3 text-2xl font-bold tracking-tight text-zinc-50">
+                {outcomeLabel ?? `${scenario.title} — Session Debrief`}
+              </h1>
+            </div>
+            <button
+              type="button"
+              onClick={onBackToChat}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-800"
+            >
+              <MessageSquare className="h-3.5 w-3.5" />
+              View Chat
+            </button>
+          </div>
+        </section>
+        <PredictTurningPoints turns={turns} onReveal={onReveal} />
+      </div>
+    );
+  }
 
   function handleSelectTurn(turnNumber: number) {
     setSelectedTurn(turnNumber);
@@ -212,16 +263,18 @@ export function ReplayDashboard({
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
               <p className="text-[11px] uppercase tracking-wide text-zinc-500">
-                Deal value
+                {lastNego.dealScore !== undefined ? "Deal value" : "Their current offer"}
               </p>
-              <p className="mt-1 font-mono text-xl font-bold text-zinc-100">
-                {lastNego.dealScore !== undefined
-                  ? `${Math.round(lastNego.dealScore * 100)}%`
-                  : "—"}
-                <span className="ml-1 text-xs font-normal text-zinc-500">
-                  of what was possible
-                </span>
-              </p>
+              {lastNego.dealScore !== undefined ? (
+                <p className="mt-1 font-mono text-xl font-bold text-zinc-100">
+                  {`${Math.round(lastNego.dealScore * 100)}%`}
+                  <span className="ml-1 text-xs font-normal text-zinc-500">
+                    of what was possible
+                  </span>
+                </p>
+              ) : (
+                <p className="mt-1 text-sm font-semibold text-zinc-100">No deal yet</p>
+              )}
               <p className="mt-0.5 text-[11px] text-zinc-400">
                 {lastNego.decision === "WALK"
                   ? "No deal: they walked away"
@@ -243,6 +296,12 @@ export function ReplayDashboard({
           </div>
         )}
       </section>
+
+      {guesses && <GuessComparison guesses={guesses} turningPoints={summary.turningPoints} />}
+      {!retry && (
+        <CalibrationPanel prediction={prediction} outcome={outcome} dealBase={lastNego?.decision === "WALK" ? undefined : lastNego?.offer.base} />
+      )}
+      {retry && <RetryComparison retry={retry} turns={turns} outcome={outcome} outcomeLabel={outcomeLabel} />}
 
       {/* Interactive Recharts Line Chart */}
       <MoodChart
@@ -385,6 +444,16 @@ export function ReplayDashboard({
 
                     <BehaviourChips behaviours={t.behaviours} />
                     <TryInstead text={t.betterReply} />
+                    {onRetryFromTurn && (
+                      <button
+                        type="button"
+                        onClick={() => onRetryFromTurn(t.turnNumber)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/40 bg-violet-500/10 px-3 py-1.5 text-xs font-medium text-violet-200 transition hover:bg-violet-500/20"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Retry from this turn
+                      </button>
+                    )}
 
                     {/* Exact Game-Theory Rule Trace */}
                     {t.ruleTrace.length > 0 && (

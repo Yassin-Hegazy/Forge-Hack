@@ -62,6 +62,15 @@ export function toPublicCharacter(
       winThreshold: character.gameTheory.winThreshold,
       reservationValue: character.gameTheory.reservationValue,
     },
+    ...(character.negotiation
+      ? {
+          negotiationMain: {
+            label: character.negotiation.issues[0].label,
+            unit: character.negotiation.issues[0].unit,
+            open: character.negotiation.issues[0].open,
+          },
+        }
+      : {}),
   };
 }
 

@@ -73,6 +73,17 @@ renders the Recharts Mood Trajectory + Turning Points + Engine Rule Trace.
 
 ---
 
+## The Debrief: Where Skill Is Earned
+
+Practice without feedback raised confidence while skill dropped in a 2026 RCT (CARE, d = −0.52), so the end of a session is built to earn *accurate* confidence:
+
+- **Predict before you play.** Two taps record the outcome you expect and how sure you are (plus your target and walk-away number in negotiations). The end screen compares it with reality and tracks your hit rate across runs.
+- **Predict, then reveal.** Before the hidden mood is shown, you pick the turn where you won them over and the turn where you lost them; the replay then shows whether you read them right.
+- **What landed / what cost you + "Try this instead".** Every turn shows the behaviours that counted (with your quoted words) and a better version of your message.
+- **Retry from any turn.** Rewind to a moment with your original reply pre-filled, try it differently, and see both versions side by side.
+
+---
+
 ## Five Real-Life Situations (10 Characters)
 
 All scenarios and characters live purely in `src/data/scenarios/` — adding a new situation or persona requires **zero changes** to the engine, API route, or UI.

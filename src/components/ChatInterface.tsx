@@ -16,6 +16,8 @@ import type {
   PublicCharacterProfile,
   PublicScenario,
 } from "@/lib/types";
+import type { Prediction } from "@/lib/debrief";
+import { PreChatPrediction } from "./DebriefPanels";
 
 interface ChatInterfaceProps {
   scenario: PublicScenario;
@@ -35,6 +37,11 @@ interface ChatInterfaceProps {
   errorMessage: string | null;
   retryCountdown: number;
   providerBadge: string;
+  showPrediction?: boolean;
+  onPredict?: (p: Prediction) => void;
+  onSkipPrediction?: () => void;
+  /** Set while the user is redoing this turn. */
+  retryFromTurn?: number;
 }
 
 const OUTCOME_BANNER_STYLE: Record<
@@ -85,6 +92,10 @@ export function ChatInterface({
   errorMessage,
   retryCountdown,
   providerBadge,
+  showPrediction,
+  onPredict,
+  onSkipPrediction,
+  retryFromTurn,
 }: ChatInterfaceProps) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const isFinished = outcome !== "ONGOING";
@@ -202,6 +213,10 @@ export function ChatInterface({
           );
         })}
 
+        {showPrediction && onPredict && onSkipPrediction && (
+          <PreChatPrediction character={character} onSubmit={onPredict} onSkip={onSkipPrediction} />
+        )}
+
         {isLoading && (
           <div className="flex justify-start">
             <div className="rounded-2xl rounded-bl-sm border border-zinc-800 bg-zinc-950/90 px-4 py-3 text-xs text-zinc-400">
@@ -215,6 +230,15 @@ export function ChatInterface({
 
         <div ref={bottomRef} />
       </div>
+
+      {retryFromTurn !== undefined && !isFinished && (
+        <div className="mx-5 mb-3 flex items-center gap-2 rounded-xl border border-violet-500/30 bg-violet-500/10 px-4 py-2.5 text-xs text-violet-100">
+          <RotateCcw className="h-4 w-4 shrink-0 text-violet-300" />
+          <span>
+            Retrying turn {retryFromTurn}. Your original reply is in the box: change it and send. The replay will compare both versions.
+          </span>
+        </div>
+      )}
 
       {/* Error / 429 Retry Banner */}
       {errorMessage && (
