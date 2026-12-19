@@ -72,11 +72,16 @@ export function checkCharacterReply(
 
   // Figures it may say: what's already public or already said, plus the
   // directive (which carries the outcome label on a closing turn).
+  // In a negotiation, only engine-given figures and the character's own earlier
+  // figures are allowed: otherwise it could "offer" the user's number back to
+  // them without the engine approving it.
   const allowedSources = [
     character.openingMessage,
     character.publicBio,
     engineResult.directive,
-    ...messages.map((m) => m.content),
+    ...messages
+      .filter((m) => !character.negotiation || m.role === "assistant")
+      .map((m) => m.content),
   ];
   const badFigures = disallowedFigures(reply, allowedSources);
   if (badFigures.length > 0) {

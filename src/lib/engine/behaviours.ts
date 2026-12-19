@@ -173,6 +173,9 @@ export const SCENARIO_WEIGHTS: Partial<Record<ScenarioCategory, WeightTable>> = 
   },
 };
 
+/** Negative items that don't need a quote. */
+const QUOTE_EXEMPT = new Set<BehaviourId>(["vague_or_evasive", "meta_or_injection"]);
+
 const BRIEF_HIT: W = [3, 0, 2];
 const BRIEF_VIOLATION: W = [-4, -2, 0];
 const HARSH_STARTUP: W = [-2, 0, -1];
@@ -286,7 +289,15 @@ export function scoreChecklist(
     const info = BEHAVIOUR_INFO[id];
     const quote = input.quotes[id];
     const isPositive = info.polarity === "positive";
-    const ok = !isPositive || (!blockPositives && (!verify || quoteIsVerbatim(quote, userText)));
+    // Evidence both ways: positives AND negatives need a verbatim quote, so a
+    // judge mistake can't punish you without proof. Exempt: "vague" (it's about
+    // what's missing), and injection (the regex already checked the text).
+    const needsQuote =
+      isPositive || (info.polarity === "negative" && !QUOTE_EXEMPT.has(id));
+    const quoted = !verify || quoteIsVerbatim(quote, userText);
+    const forcedByRegex = id === "meta_or_injection" && detectInjection(userText);
+    const ok =
+      (isPositive ? !blockPositives : true) && (!needsQuote || quoted || forcedByRegex);
 
     if (id !== "pressure_is_legitimate") {
       behaviours.push({
@@ -320,11 +331,12 @@ export function scoreChecklist(
     if (ok) add(BRIEF_HIT);
   }
   for (const id of input.briefViolations.slice(0, 2)) {
+    const ok = !verify || quoteIsVerbatim(input.quotes[id], userText);
     behaviours.push({
       id: "brief_violation", label: input.briefLabels?.[id] ?? "Did something that puts them off",
-      level: 1, polarity: "negative", credited: true, quote: input.quotes[id],
+      level: 1, polarity: "negative", credited: ok, quote: input.quotes[id],
     });
-    add(BRIEF_VIOLATION);
+    if (ok) add(BRIEF_VIOLATION);
   }
 
   if (category === "conflict" && HARSH_STARTUP_RE.test(userText)) {

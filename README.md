@@ -55,7 +55,9 @@ POST /api/turn (Next.js App Router — stateless, keys strictly server-side)
   │        • A hidden "reach" (share of the range they'll consider) grows with your first ask,
   │          fresh justifications, packages and a good relationship; extreme asks are an offense
   │        • Faratin "Conceder" curve: big early steps that shrink; never retracts, never above your ask
-  │        • Accepts when your ask is no worse for them than their next counter (AC_next)
+  │        • Accepts when your ask is no worse for them than their next counter (AC_next);
+  │          a deal needs YOUR number or your explicit "deal" — being convinced only puts
+  │          their best offer on the table. The binding terms are shown by the app itself.
   │        • End screen: deal value (share of the possible range) + relationship score
   │        • Deterministic outcome (STRONG_WIN / WIN / PARTIAL / LOSS) + stance (with
   │          hysteresis) + tactical counter-move (PROBE, HOLD_FIRM, SMALL_CONCESSION...)
@@ -110,7 +112,8 @@ The engine is **evidence-informed, not validated**. Its rules follow the *direct
 - **LLM Layer:** OpenAI-compatible client (`openai` SDK) targeting **Groq (`openai/gpt-oss-120b`)** with automatic **Cerebras (`gpt-oss-120b`)** backup failover on HTTP `429`, plus a built-in **Offline Mock Mode (`LLM_PROVIDER=mock`)** for zero-key development and testing
 - **Validation:** `zod` for both `/api/turn` request payloads and Judge JSON outputs (with safe neutral fallback)
 - **Visualization:** `recharts` multi-line mood & willingness chart with walk-away / win reference lines and interactive turning-point markers
-- **State:** Zero database — stateless serverless API routes + client-side React state mirrored to `sessionStorage`
+- **State:** Zero database — stateless serverless API routes + client-side React state mirrored to `sessionStorage`. Every state the server hands out is **HMAC-signed** together with a fingerprint of the conversation, so edited trust, rewound offers or rewritten character replies are rejected
+- **Abuse protection:** per-IP rate limit on `/api/turn` (30 turns / 10 min by default) and Groq ↔ Cerebras failover on rate limits, timeouts, outages and retired models
 - **Free-Tier Rate-Limit Care:**
   - `0` LLM calls on session start (`openingMessage` is authored in scenario data)
   - `2` compact calls per user turn (`max_completion_tokens`: 800 Judge / 700 Character, including low-effort reasoning)
@@ -199,6 +202,7 @@ No engine, API route, or UI code needs to be touched.
    - `LLM_PROVIDER` = `groq`
    - `GROQ_API_KEY` = your Groq API key
    - *(Optional)* `CEREBRAS_API_KEY` = your Cerebras backup key
+   - *(Optional)* `STATE_SECRET` = any long random string (otherwise derived from your API key)
 4. Deploy — Next.js App Router and `/api/turn` work out of the box with zero extra configuration.
 
 ---

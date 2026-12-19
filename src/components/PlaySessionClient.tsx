@@ -28,6 +28,7 @@ interface PlaySessionClientProps {
   scenario: PublicScenario;
   character: PublicCharacterProfile;
   initialSnapshot: InitialEngineSnapshot;
+  initialStateToken: string;
   providerBadge: string;
 }
 
@@ -38,6 +39,8 @@ interface StoredSession {
   engineMeta: EngineMeta;
   outcome: OutcomeStatus;
   outcomeLabel?: string;
+  /** Server signature over the current state + conversation. */
+  stateToken?: string;
   /** Engine state after each turn (index = turn number) for "retry from here". */
   snapshots?: Snapshot[];
   prediction?: Prediction | null;
@@ -49,7 +52,8 @@ interface StoredSession {
 
 function buildFreshSession(
   character: PublicCharacterProfile,
-  init: InitialEngineSnapshot
+  init: InitialEngineSnapshot,
+  stateToken: string
 ): StoredSession {
   return {
     messages: [{ role: "assistant", content: character.openingMessage }],
@@ -70,7 +74,8 @@ function buildFreshSession(
     engineMeta: init.meta,
     outcome: "ONGOING",
     outcomeLabel: undefined,
-    snapshots: [{ currentState: init.state, engineMeta: init.meta, messagesLength: 1 }],
+    stateToken,
+    snapshots: [{ currentState: init.state, engineMeta: init.meta, messagesLength: 1, stateToken }],
     prediction: null,
   };
 }
@@ -79,12 +84,13 @@ export function PlaySessionClient({
   scenario,
   character,
   initialSnapshot,
+  initialStateToken,
   providerBadge,
 }: PlaySessionClientProps) {
   const storageKey = `actakt_session_${scenario.id}_${character.id}`;
 
   const [session, setSession] = useState<StoredSession>(() =>
-    buildFreshSession(character, initialSnapshot)
+    buildFreshSession(character, initialSnapshot, initialStateToken)
   );
   const [view, setView] = useState<"chat" | "replay">("chat");
   const [draft, setDraft] = useState("");
@@ -158,6 +164,7 @@ export function PlaySessionClient({
           messages: nextMessages,
           currentState: session.currentState,
           engineMeta: session.engineMeta,
+          stateToken: session.stateToken ?? "",
         }),
       });
 
@@ -197,6 +204,7 @@ export function PlaySessionClient({
         engineMeta: data.nextMeta as EngineMeta,
         outcome: data.outcome as OutcomeStatus,
         outcomeLabel: data.outcomeLabel as string | undefined,
+        stateToken: data.stateToken as string,
         snapshots: prev.snapshots
           ? [
               ...prev.snapshots,
@@ -204,6 +212,7 @@ export function PlaySessionClient({
                 currentState: data.nextState as MoodState,
                 engineMeta: data.nextMeta as EngineMeta,
                 messagesLength: prev.messages.length + 2,
+                stateToken: data.stateToken as string,
               },
             ]
           : undefined,
@@ -234,6 +243,7 @@ export function PlaySessionClient({
       turns: prev.turns.filter((t) => t.turnNumber < k),
       currentState: snap.currentState,
       engineMeta: snap.engineMeta,
+      stateToken: snap.stateToken,
       outcome: "ONGOING",
       outcomeLabel: undefined,
       snapshots: prev.snapshots?.slice(0, k),
@@ -267,7 +277,7 @@ export function PlaySessionClient({
   }, [hydrated, session.outcome, session.prediction, session.calibrationRecorded, session.retry, character.id]);
 
   function handleReset() {
-    const fresh = buildFreshSession(character, initialSnapshot);
+    const fresh = buildFreshSession(character, initialSnapshot, initialStateToken);
     setSession(fresh);
     setDraft("");
     setErrorMessage(null);
@@ -279,6 +289,28 @@ export function PlaySessionClient({
       // Ignore
     }
   }
+
+  // Negotiation: the binding terms, from the engine's own numbers.
+  const lastNego = [...session.turns].reverse().find((t) => t.negotiation)?.negotiation;
+  const main = character.negotiationMain;
+  const offerCard = main
+    ? lastNego
+      ? lastNego.decision === "ACCEPT" || lastNego.decision === "CLOSE"
+        ? { title: "Deal", text: lastNego.termsText ?? "", tone: "deal" as const }
+        : lastNego.decision === "WALK"
+          ? { title: "Offer withdrawn", text: "No deal", tone: "withdrawn" as const }
+          : lastNego.decision === "FINAL_OFFER"
+            ? { title: "Final offer on the table", text: lastNego.termsText ?? "", tone: "final" as const }
+            : { title: "Offer on the table", text: lastNego.termsText ?? "", tone: "offer" as const }
+      : {
+          title: "Opening offer",
+          text:
+            main.unit === "usd"
+              ? `$${main.open.toLocaleString("en-US")} ${main.label}`
+              : `${main.open} ${main.label}`,
+          tone: "offer" as const,
+        }
+    : undefined;
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
@@ -323,6 +355,7 @@ export function PlaySessionClient({
           }
           onPredict={(p) => setSession((prev) => ({ ...prev, prediction: p }))}
           onSkipPrediction={() => setSession((prev) => ({ ...prev, predictionSkipped: true }))}
+          offerCard={offerCard}
           retryFromTurn={
             session.retry && session.engineMeta.turnNumber === session.retry.fromTurn - 1
               ? session.retry.fromTurn

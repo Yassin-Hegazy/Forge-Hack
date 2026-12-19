@@ -173,7 +173,9 @@ export function stepWithNegotiation(
       nego.offenseStreak = 0;
       // Only the first ask, or a turn with a fresh verified reason, widens the range.
       if (a > 0 && (!prev.asked || rationale) && nego.boostsUsed < MAX_PERSUASION_BOOSTS) {
-        const gain = 0.15 * Math.min(a, 1) * (rationale ? 1 : 0.5);
+        // Each later boost is worth half the one before, so repeating the same
+        // evidence can't keep widening the range.
+        const gain = (0.15 * Math.min(a, 1) * (rationale ? 1 : 0.5)) / Math.pow(2, nego.boostsUsed);
         nego.reach += gain;
         nego.boostsUsed += 1;
         trace.push(
@@ -252,6 +254,9 @@ export function stepWithNegotiation(
   );
   const askNoWorseThanCounter = concededShare(cfg, askFull) <= concededShare(cfg, counter);
 
+  const convinced = r.outcome === "WIN" || r.outcome === "STRONG_WIN";
+  const userHasAsked = nego.lastAsk[primary.id] !== undefined;
+
   const acceptsLastOffer =
     evaluation.acceptsOffer === true &&
     (askedPrimary === undefined || askedPrimary <= (prev.offer[primary.id] ?? primary.open));
@@ -275,14 +280,25 @@ export function stepWithNegotiation(
     outcome = tierFor(score);
     label = `Deal: ${formatTerms(cfg, terms)}`;
     trace.push(`Your ask was no worse for them than their next counter: accepted (AC_next)`);
-  } else if (
-    (r.outcome === "WIN" || r.outcome === "STRONG_WIN") &&
-    !askWithinReach &&
-    t < config.maxTurns - 1
-  ) {
-    // Convinced, but your ask is beyond what they'll consider: they jump to
-    // their best offer and the negotiation continues (you can accept or push).
-    outcome = "ONGOING";
+  } else if (convinced && userHasAsked && askWithinReach) {
+    // They agree to YOUR number: that's mutual agreement. Completely won over,
+    // they also add their best on any issue you didn't ask about.
+    decision = "CLOSE";
+    terms = {};
+    cfg.issues.forEach((issue) => {
+      const cap = ceiling[issue.id] ?? issue.open;
+      const base = counter[issue.id] ?? issue.open;
+      const asked = ask?.[issue.id] ?? nego.lastAsk[issue.id];
+      const want = asked !== undefined ? asked : r.outcome === "STRONG_WIN" ? cap : base;
+      terms[issue.id] = Math.max(base, Math.min(want, cap));
+    });
+    outcome = tierFor(concededShare(cfg, terms));
+    label = `Deal: ${formatTerms(cfg, terms)}`;
+    trace.push(`They're convinced and your number is within what they'll consider: they agree to it`);
+  } else if (convinced) {
+    // Convinced, but there's nothing to agree to yet (you never named a number,
+    // or yours is beyond what they'll consider). Being convinced to make an offer
+    // is not an agreement: they put their best offer on the table.
     terms = {};
     cfg.issues.forEach((issue, i) => {
       const cap = ceiling[issue.id] ?? issue.open;
@@ -290,25 +306,19 @@ export function stepWithNegotiation(
       terms[issue.id] = Math.max(counter[issue.id] ?? issue.open, best);
     });
     Object.assign(counter, terms);
-    trace.push(`They're convinced, but your ask is beyond what they'll consider: they jump to their best offer`);
-  } else if (r.outcome === "WIN" || r.outcome === "STRONG_WIN") {
-    decision = "CLOSE";
-    // Convinced: they meet your ask where they can, within what they'll consider.
-    // Completely won over: they also add their best on every other issue.
-    terms = {};
-    cfg.issues.forEach((issue, i) => {
-      const cap = ceiling[issue.id] ?? issue.open;
-      const base = counter[issue.id] ?? issue.open;
-      const want =
-        r.outcome === "STRONG_WIN" && (i > 0 || askFull[issue.id] === undefined)
-          ? cap
-          : askFull[issue.id] ?? base;
-      terms[issue.id] = Math.max(base, Math.min(want, cap));
-    });
-    const score = concededShare(cfg, terms);
-    outcome = tierFor(score);
-    label = `Deal: ${formatTerms(cfg, terms)}`;
-    trace.push(`They're convinced: closing at the best terms they'll consider`);
+    if (t >= config.maxTurns) {
+      decision = "FINAL_OFFER";
+      outcome = "PARTIAL";
+      label = `Final offer on the table: ${formatTerms(cfg, terms)}`;
+      trace.push(`Time ran out before you agreed on terms: their best offer stays on the table`);
+    } else {
+      outcome = "ONGOING";
+      trace.push(
+        userHasAsked
+          ? `They're convinced, but your ask is beyond what they'll consider: they put their best offer on the table`
+          : `They're convinced, but you haven't named a number: they put their best offer on the table`
+      );
+    }
   } else if (r.outcome === "PARTIAL") {
     decision = "FINAL_OFFER";
     outcome = "PARTIAL";
@@ -349,7 +359,7 @@ export function stepWithNegotiation(
   const directive = [
     buildCharacterDirective(stance, action, s, outcome, label),
     numbersLine,
-    `Never mention any other amount, a range, a budget, or a limit.`,
+    `Never mention any other amount, a range, a budget, or a limit. Don't repeat the other person's figures back; call it "your number".`,
   ].join("\n");
 
   return {

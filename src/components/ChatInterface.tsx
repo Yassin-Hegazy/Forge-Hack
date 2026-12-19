@@ -42,6 +42,8 @@ interface ChatInterfaceProps {
   onSkipPrediction?: () => void;
   /** Set while the user is redoing this turn. */
   retryFromTurn?: number;
+  /** Negotiation: the binding terms, rendered by the app (not the AI). */
+  offerCard?: { title: string; text: string; tone: "offer" | "deal" | "final" | "withdrawn" };
 }
 
 const OUTCOME_BANNER_STYLE: Record<
@@ -96,6 +98,7 @@ export function ChatInterface({
   onPredict,
   onSkipPrediction,
   retryFromTurn,
+  offerCard,
 }: ChatInterfaceProps) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const isFinished = outcome !== "ONGOING";
@@ -230,6 +233,22 @@ export function ChatInterface({
 
         <div ref={bottomRef} />
       </div>
+
+      {offerCard && (
+        <div
+          className={`mx-5 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs ${
+            offerCard.tone === "deal"
+              ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-100"
+              : offerCard.tone === "withdrawn"
+                ? "border-rose-500/35 bg-rose-500/10 text-rose-100"
+                : "border-zinc-700 bg-zinc-900/80 text-zinc-200"
+          }`}
+          title="The binding terms come from the engine, not from the character's wording"
+        >
+          <span className="font-semibold uppercase tracking-wide text-[11px] opacity-80">{offerCard.title}</span>
+          <span className="font-mono text-sm">{offerCard.text}</span>
+        </div>
+      )}
 
       {retryFromTurn !== undefined && !isFinished && (
         <div className="mx-5 mb-3 flex items-center gap-2 rounded-xl border border-violet-500/30 bg-violet-500/10 px-4 py-2.5 text-xs text-violet-100">

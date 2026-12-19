@@ -1,68 +1,29 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import { getCharacterProfile } from "@/data/scenarios";
 import { stepEngine } from "@/lib/engine/gameTheory";
-import { NEGO_ISSUE_IDS, stepWithNegotiation } from "@/lib/engine/negotiation";
+import { stepWithNegotiation } from "@/lib/engine/negotiation";
 import { generateCharacterReply } from "@/lib/llm/character";
-import { ProviderConfigError, RateLimitError } from "@/lib/llm/client";
+import { ProviderConfigError, ProviderUnavailableError, RateLimitError } from "@/lib/llm/client";
+import { checkRateLimit, clientKey } from "@/lib/rateLimit";
 import { evaluateUserTurn } from "@/lib/llm/judge";
-import { STRATEGIC_MOVES, type TurnRecord } from "@/lib/types";
-
-const STANCES = [
-  "GUARDED",
-  "WARMING_UP",
-  "ENGAGED",
-  "LOSING_PATIENCE",
-  "FRACTURED",
-  "CLOSING_STRONG_WIN",
-  "CLOSING_WIN",
-  "CLOSING_PARTIAL",
-  "WALKING_AWAY",
-] as const;
-
-const TurnRequestSchema = z.object({
-  scenarioId: z.string().min(1),
-  characterId: z.string().min(1),
-  messages: z
-    .array(
-      z.object({
-        role: z.enum(["user", "assistant"]),
-        content: z.string().trim().min(1).max(2000),
-      })
-    )
-    .min(1)
-    .max(40),
-  currentState: z.object({
-    trust: z.number().min(0).max(100),
-    patience: z.number().min(0).max(100),
-    interest: z.number().min(0).max(100),
-  }),
-  engineMeta: z.object({
-    turnNumber: z.number().int().min(0).max(30),
-    trustFractureTurns: z.number().int().min(0).max(5),
-    recentMoves: z.array(z.enum(STRATEGIC_MOVES)).max(10),
-    previousStance: z.enum(STANCES),
-    reciprocityEarned: z.boolean(),
-    fractureType: z.enum(["competence", "integrity"]).nullable().optional(),
-    fractureLost: z.number().min(0).max(100).optional(),
-    cleanStreak: z.number().int().min(0).max(10).optional(),
-    trustCeiling: z.number().min(0).max(100).nullable().optional(),
-    nego: z
-      .object({
-        offer: z.partialRecord(z.enum(NEGO_ISSUE_IDS), z.number().min(0)),
-        reach: z.number().min(0).max(1),
-        lastAsk: z.partialRecord(z.enum(NEGO_ISSUE_IDS), z.number().min(0)),
-        asked: z.boolean(),
-        boostsUsed: z.number().int().min(0).max(10),
-        packageBoostsUsed: z.number().int().min(0).max(10),
-        offenseStreak: z.number().int().min(0).max(10),
-        deal: z.partialRecord(z.enum(NEGO_ISSUE_IDS), z.number().min(0)).optional(),
-      })
-      .optional(),
-  }),
-});
+import { type TurnRecord } from "@/lib/types";
+import { TurnRequestSchema } from "@/lib/schemas";
+import { signState, verifyState } from "@/lib/stateToken";
 
 export async function POST(request: Request) {
+  // Protect the shared free-tier quota before doing any work.
+  const limited = checkRateLimit(clientKey(request));
+  if (!limited.ok) {
+    return NextResponse.json(
+      {
+        error: `You're sending turns very quickly. Try again in ${limited.retryAfterSeconds}s.`,
+        code: "TOO_MANY_TURNS",
+        retryAfterSeconds: limited.retryAfterSeconds,
+      },
+      { status: 429, headers: { "Retry-After": String(limited.retryAfterSeconds) } }
+    );
+  }
+
   let rawBody: unknown;
   try {
     rawBody = await request.json();
@@ -85,7 +46,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { scenarioId, characterId, messages, currentState, engineMeta } =
+  const { scenarioId, characterId, messages, currentState, engineMeta, stateToken } =
     parsed.data;
 
   const lastMessage = messages[messages.length - 1];
@@ -105,6 +66,27 @@ export async function POST(request: Request) {
   }
 
   const { character, scenario } = lookup;
+
+  // The state and the conversation so far must be exactly what the server
+  // handed out last turn (no edited trust, rewound offers or rewritten replies).
+  if (
+    !verifyState(stateToken ?? "", {
+      scenarioId,
+      characterId,
+      state: currentState,
+      meta: engineMeta,
+      history: messages.slice(0, -1),
+    })
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "This session couldn't be verified (it was changed, or saved by an older version). Press Reset to start a fresh conversation.",
+        code: "STATE_INVALID",
+      },
+      { status: 400 }
+    );
+  }
 
   try {
     // 1. JUDGE LLM CALL — scores the user's latest reply against the hidden brief
@@ -180,7 +162,16 @@ export async function POST(request: Request) {
       negotiation: engineResult.negotiation,
     };
 
+    const nextStateToken = signState({
+      scenarioId,
+      characterId,
+      state: engineResult.newState,
+      meta: engineResult.nextMeta,
+      history: [...messages, { role: "assistant", content: characterReply }],
+    });
+
     return NextResponse.json({
+      stateToken: nextStateToken,
       provider: charProvider ?? judgeProvider,
       characterReply,
       turnRecord,
@@ -202,6 +193,13 @@ export async function POST(request: Request) {
           status: 429,
           headers: { "Retry-After": String(err.retryAfterSeconds) },
         }
+      );
+    }
+
+    if (err instanceof ProviderUnavailableError) {
+      return NextResponse.json(
+        { error: `${err.message} Your message is still saved; try again in a moment.`, code: "PROVIDER_UNAVAILABLE" },
+        { status: 503 }
       );
     }
 

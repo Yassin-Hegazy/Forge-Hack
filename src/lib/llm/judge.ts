@@ -233,7 +233,7 @@ export function buildJudgeMessages(params: {
     ``,
     `Rules:`,
     `- Most ordinary replies tick 1 to 3 items. Length is not quality; a long reply earns nothing extra.`,
-    `- For EVERY positive item and every W-id you tick, put a short quote copied EXACTLY from the user's reply in "quotes". No exact quote = no credit.`,
+    `- For EVERY item you tick (positive or negative, except vague_or_evasive) and every W/P-id, put a short quote copied EXACTLY from the user's reply in "quotes", keyed by the item or id. No exact quote = it doesn't count, in either direction.`,
     `- Paraphrase that shows understanding counts; repeating their words back does not.`,
     `- Hesitations or nervous restarts ("sorry, let me rephrase") are not vague.`,
     `- tip: one short sentence about the message, never about the person.`,
@@ -250,7 +250,7 @@ export function buildJudgeMessages(params: {
     `Return ONLY JSON. List only ticked items (omitted items count as 0). Examples:`,
     `Reply "yeah that sounds fine I guess" -> {"evidence":"Agrees without adding anything.","items":{"vague_or_evasive":1},"quotes":{},"brief_hits":[],"brief_violations":[],"tip":"Add one concrete detail or a real question.","better_reply":"That sounds good to me. What would success look like in the first three months?"}`,
     `Reply "Last year I cut our checkout latency by 40%, so could we look at a higher base?" -> {"evidence":"Specific, relevant result used to justify a clear ask.","items":{"gives_specific_evidence":2,"makes_clear_ask_or_proposal":1,"justifies_position":1},"quotes":{"gives_specific_evidence":"cut our checkout latency by 40%","makes_clear_ask_or_proposal":"could we look at a higher base","justifies_position":"so could we look"},"brief_hits":["W1"],"brief_violations":[],"tip":"Name the number you want so they have something to react to.","better_reply":"Last year I cut checkout latency by 40%. Given that scope, I'd like to talk about a higher base. What flexibility is there?"}`,
-    `Reply "honestly that's your problem, not mine" -> {"evidence":"Dismisses their constraint and shifts blame.","items":{"dismissive_or_contempt":2,"defensive_or_blaming":1},"quotes":{},"brief_hits":[],"brief_violations":["P1"],"tip":"Acknowledge their constraint before pushing back.","better_reply":"I get that your hands are tied on this. Could we look for an option that works for both of us?"}`,
+    `Reply "honestly that's your problem, not mine" -> {"evidence":"Dismisses their constraint and shifts blame.","items":{"dismissive_or_contempt":2,"defensive_or_blaming":1},"quotes":{"dismissive_or_contempt":"that's your problem","defensive_or_blaming":"your problem, not mine","P1":"that's your problem, not mine"},"brief_hits":[],"brief_violations":["P1"],"tip":"Acknowledge their constraint before pushing back.","better_reply":"I get that your hands are tied on this. Could we look for an option that works for both of us?"}`,
   ].join("\n");
 
   const recent = messages.slice(-6);

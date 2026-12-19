@@ -7,6 +7,7 @@ import {
 import { createInitialEngineState } from "@/lib/engine/gameTheory";
 import { initNego } from "@/lib/engine/negotiation";
 import { getConfiguredProviderName } from "@/lib/llm/client";
+import { signState } from "@/lib/stateToken";
 import { PlaySessionClient } from "@/components/PlaySessionClient";
 
 interface PlayPageProps {
@@ -34,12 +35,20 @@ export default async function PlayPage({ params }: PlayPageProps) {
     initialSnapshot.meta.nego = initNego(lookup.character.negotiation);
   }
   const providerBadge = getConfiguredProviderName();
+  const initialStateToken = signState({
+    scenarioId,
+    characterId,
+    state: initialSnapshot.state,
+    meta: initialSnapshot.meta,
+    history: [{ role: "assistant", content: lookup.character.openingMessage }],
+  });
 
   return (
     <PlaySessionClient
       scenario={publicScenario}
       character={publicCharacter}
       initialSnapshot={initialSnapshot}
+      initialStateToken={initialStateToken}
       providerBadge={providerBadge}
     />
   );

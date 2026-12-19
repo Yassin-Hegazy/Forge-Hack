@@ -88,6 +88,34 @@ export interface ChatCompletionResult {
   provider: Exclude<LLMProviderName, "mock">;
 }
 
+export class ProviderUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ProviderUnavailableError";
+  }
+}
+
+function statusOf(err: unknown): number | undefined {
+  if (typeof err === "object" && err !== null && "status" in err) {
+    const st = (err as { status?: unknown }).status;
+    return typeof st === "number" ? st : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Errors worth trying the backup provider for: rate limits, timeouts,
+ * connection failures, server errors, and a missing/retired model (404).
+ * Bad requests (400/422) and auth errors (401/403) are ours to fix, so the
+ * backup wouldn't help.
+ */
+export function isFailoverError(err: unknown): boolean {
+  if (isRateLimitError(err)) return true;
+  if (err instanceof OpenAI.APIConnectionTimeoutError || err instanceof OpenAI.APIConnectionError) return true;
+  const st = statusOf(err);
+  return st === 404 || (st !== undefined && st >= 500);
+}
+
 function isRateLimitError(err: unknown): boolean {
   if (err instanceof OpenAI.RateLimitError) return true;
   if (
@@ -161,7 +189,8 @@ async function callSingleProvider(
 
 /**
  * Executes a chat completion against the configured primary provider (Groq by default),
- * with automatic failover to the backup provider (Cerebras) on HTTP 429 if configured.
+ * with automatic failover to the backup provider on rate limits, timeouts, outages and
+ * missing models, if a backup key is configured.
  */
 export async function runChatCompletion(
   params: ChatCompletionParams
@@ -191,25 +220,26 @@ export async function runChatCompletion(
   try {
     return await callSingleProvider(activePrimary, params);
   } catch (err) {
-    if (isRateLimitError(err)) {
-      if (activeBackup) {
-        try {
-          return await callSingleProvider(activeBackup, params);
-        } catch (backupErr) {
-          if (isRateLimitError(backupErr)) {
-            throw new RateLimitError(
-              extractRetryAfterSeconds(backupErr),
-              activeBackup.name
-            );
-          }
-          throw backupErr;
-        }
-      }
-      throw new RateLimitError(
-        extractRetryAfterSeconds(err),
-        activePrimary.name
-      );
+    if (!isFailoverError(err)) throw err;
+    if (!isRateLimitError(err)) {
+      console.warn(`[llm] ${activePrimary.name} failed (${statusOf(err) ?? (err as Error).name}); ${activeBackup ? `trying ${activeBackup.name}` : "no backup configured"}`);
     }
-    throw err;
+    if (activeBackup) {
+      try {
+        return await callSingleProvider(activeBackup, params);
+      } catch (backupErr) {
+        if (isRateLimitError(backupErr)) {
+          throw new RateLimitError(extractRetryAfterSeconds(backupErr), activeBackup.name);
+        }
+        if (isFailoverError(backupErr)) {
+          throw new ProviderUnavailableError("Both AI providers are unavailable right now.");
+        }
+        throw backupErr;
+      }
+    }
+    if (isRateLimitError(err)) {
+      throw new RateLimitError(extractRetryAfterSeconds(err), activePrimary.name);
+    }
+    throw new ProviderUnavailableError(`The AI provider (${activePrimary.name}) is unavailable right now.`);
   }
 }

@@ -35,6 +35,8 @@ export interface Snapshot {
   currentState: MoodState;
   engineMeta: EngineMeta;
   messagesLength: number;
+  /** Server signature for this state, so a retry can resume from it. */
+  stateToken?: string;
 }
 
 export interface RetryInfo {
