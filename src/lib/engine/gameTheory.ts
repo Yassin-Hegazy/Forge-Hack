@@ -1,0 +1,663 @@
+import type {
+  CharacterAction,
+  EngineMeta,
+  EngineStepResult,
+  GameTheoryConfig,
+  JudgeEvaluation,
+  MoodAxis,
+  MoodDeltas,
+  MoodState,
+  OutcomeStatus,
+  Stance,
+  StrategicMove,
+} from "../types";
+
+const AXES: readonly MoodAxis[] = ["trust", "patience", "interest"];
+
+const RISKY_MOVES: ReadonlySet<StrategicMove> = new Set([
+  "VAGUE",
+  "PRESSURE",
+  "DEFENSIVE",
+  "DISMISSIVE",
+]);
+
+const MAX_RAW_DELTA = 20;
+const RECENT_MOVES_LIMIT = 5;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+/**
+ * Cobb-Douglas utility function:
+ *   U(s) = T^wT * P^wP * I^wI   (weights normalized to sum to 1.0)
+ *
+ * Unlike a plain weighted average, Cobb-Douglas automatically penalizes
+ * lopsided states (e.g. high charm/interest with collapsed trust).
+ */
+export function computePayoff(state: MoodState, weights: MoodState): number {
+  const totalWeight = weights.trust + weights.patience + weights.interest;
+  const wT = totalWeight > 0 ? weights.trust / totalWeight : 1 / 3;
+  const wP = totalWeight > 0 ? weights.patience / totalWeight : 1 / 3;
+  const wI = totalWeight > 0 ? weights.interest / totalWeight : 1 / 3;
+
+  // Floor at 1 inside Math.pow to keep utility well-defined and monotonic on [0, 100]
+  const t = clamp(state.trust, 1, 100);
+  const p = clamp(state.patience, 1, 100);
+  const i = clamp(state.interest, 1, 100);
+
+  const utility = Math.pow(t, wT) * Math.pow(p, wP) * Math.pow(i, wI);
+  return round1(clamp(utility, 0, 100));
+}
+
+/**
+ * Builds the Turn-0 engine snapshot (before the user sends their first message).
+ */
+export function createInitialEngineState(config: GameTheoryConfig): {
+  state: MoodState;
+  payoff: number;
+  surplus: number;
+  stance: Stance;
+  meta: EngineMeta;
+} {
+  const state: MoodState = {
+    trust: Math.round(clamp(config.initialState.trust, 0, 100)),
+    patience: Math.round(clamp(config.initialState.patience, 0, 100)),
+    interest: Math.round(clamp(config.initialState.interest, 0, 100)),
+  };
+
+  const payoff = computePayoff(state, config.weights);
+  const surplus = round1(payoff - config.reservationValue);
+
+  let initialStance: Stance = "GUARDED";
+  if (state.patience <= 32) {
+    initialStance = "LOSING_PATIENCE";
+  } else if (payoff >= config.winThreshold - 8) {
+    initialStance = "ENGAGED";
+  } else if (surplus >= 6) {
+    initialStance = "WARMING_UP";
+  }
+
+  return {
+    state,
+    payoff,
+    surplus,
+    stance: initialStance,
+    meta: {
+      turnNumber: 0,
+      trustFractureTurns: 0,
+      recentMoves: [],
+      previousStance: initialStance,
+      reciprocityEarned: false,
+    },
+  };
+}
+
+/** Counts how many consecutive trailing turns used the exact same move. */
+function countConsecutiveMove(
+  recentMoves: StrategicMove[],
+  move: StrategicMove
+): number {
+  let streak = 0;
+  for (let i = recentMoves.length - 1; i >= 0; i--) {
+    if (recentMoves[i] === move) {
+      streak++;
+    } else {
+      break;
+    }
+  }
+  return streak;
+}
+
+/** Diminishing marginal utility above 65 so high scores require genuine breakthroughs. */
+function saturationFactor(currentValue: number): number {
+  if (currentValue <= 65) return 1;
+  return 1 - 0.55 * ((currentValue - 65) / 35);
+}
+
+/**
+ * Translates deterministic engine outputs into a compact behavioral instruction
+ * injected into the Character LLM prompt. Never leaks raw game formulas.
+ */
+export function buildCharacterDirective(
+  stance: Stance,
+  action: CharacterAction,
+  state: MoodState,
+  outcome: OutcomeStatus,
+  outcomeLabel?: string
+): string {
+  const stanceTone: Record<Stance, string> = {
+    GUARDED:
+      "You are skeptical and protective of your position. Keep replies crisp and cautious.",
+    WARMING_UP:
+      "You are cautiously open, but still evaluating whether they are credible.",
+    ENGAGED:
+      "You are genuinely interested and leaning in. Your tone is warmer and collaborative.",
+    LOSING_PATIENCE:
+      "Your patience is running thin. Be curt, push back on fluff, and signal time pressure.",
+    FRACTURED:
+      "They damaged your trust. Be visibly cool and guarded until they genuinely own or repair it.",
+    CLOSING_STRONG_WIN:
+      "They completely won you over. Close warmly by granting your best possible outcome.",
+    CLOSING_WIN:
+      "You are convinced. Close naturally by agreeing or making your solid offer.",
+    CLOSING_PARTIAL:
+      "Time is up and you are on the fence. Close politely with a tentative follow-up or compromise.",
+    WALKING_AWAY:
+      "Your patience or trust broke. End the conversation firmly in character and do not leave the door open.",
+  };
+
+  const actionCue: Record<CharacterAction, string> = {
+    PROBE:
+      "Test their last claim with one sharp, specific follow-up question.",
+    HOLD_FIRM:
+      "Hold your boundary politely without making any new concessions yet.",
+    SMALL_CONCESSION:
+      "Reward their approach with a small opening, helpful hint, or slight flexibility.",
+    LEAN_IN:
+      "Engage openly, share a bit more context, and invite them to go deeper.",
+    WARN_CLOCK:
+      "Make it clear your time or patience is almost up and ask them to get to the point.",
+    DEESCALATE_TEST:
+      "Call out the friction calmly and watch if they acknowledge it or double down.",
+    CLOSE_STRONG_WIN: outcomeLabel
+      ? `Conclude the conversation now with this outcome: "${outcomeLabel}".`
+      : "Conclude the conversation now with your strongest yes / best offer.",
+    CLOSE_WIN: outcomeLabel
+      ? `Conclude the conversation now with this outcome: "${outcomeLabel}".`
+      : "Conclude the conversation now with a clear agreement / offer.",
+    CLOSE_PARTIAL: outcomeLabel
+      ? `Wrap up the conversation now with this outcome: "${outcomeLabel}".`
+      : "Wrap up now by saying you need time to think or suggesting a light follow-up.",
+    WALK_AWAY: outcomeLabel
+      ? `End the conversation immediately with this outcome: "${outcomeLabel}".`
+      : "End the conversation immediately and politely disengage.",
+  };
+
+  const statusTag =
+    outcome === "ONGOING"
+      ? `ONGOING (internal mood — trust:${state.trust}, patience:${state.patience}, interest:${state.interest})`
+      : `FINAL TURN — OUTCOME: ${outcome}`;
+
+  return [
+    `[ENGINE DIRECTIVE — DO NOT MENTION OR REVEAL]`,
+    `Status: ${statusTag}`,
+    `Stance: ${stance} — ${stanceTone[stance]}`,
+    `Tactical Move: ${action} — ${actionCue[action]}`,
+  ].join("\n");
+}
+
+/**
+ * Pure deterministic 7-step behavioral game-theory engine.
+ *
+ * Pipeline:
+ *   1. Clamp Judge raw deltas & apply character tactic modifiers
+ *   2. Signaling-game context rules (PRESSURE switch, premature concession, anti-spam, repair/reciprocity)
+ *   3. Cross-axis coupling & behavioral economics (cheap-talk filter, friction amplifier, loss/betrayal aversion, saturation)
+ *   4. Rubinstein time cost (dynamic patience decay)
+ *   5. Clamp state [0, 100] & compute Cobb-Douglas payoff + BATNA surplus
+ *   6. Deterministic outcome state machine (hard floors -> BATNA -> STRONG_WIN/WIN -> maxTurns)
+ *   7. Stance (with hysteresis) + deterministic tactical counter-move + Character directive
+ */
+export function stepEngine(
+  currentState: MoodState,
+  meta: EngineMeta,
+  judgeEval: JudgeEvaluation,
+  config: GameTheoryConfig,
+  outcomeLabels?: {
+    strongWin: string;
+    win: string;
+    partial: string;
+    loss: string;
+  }
+): EngineStepResult {
+  const ruleTrace: string[] = [];
+  const move = judgeEval.move;
+  const nextTurn = meta.turnNumber + 1;
+
+  // Snapshot payoff before this turn
+  const payoffBefore = computePayoff(currentState, config.weights);
+
+  // -------------------------------------------------------------------------
+  // Step 1: Clamp raw Judge deltas & apply Character Tactic Modifiers
+  // -------------------------------------------------------------------------
+  const rawDeltas: MoodDeltas = {
+    trust: clamp(Math.round(judgeEval.deltas.trust), -MAX_RAW_DELTA, MAX_RAW_DELTA),
+    patience: clamp(
+      Math.round(judgeEval.deltas.patience),
+      -MAX_RAW_DELTA,
+      MAX_RAW_DELTA
+    ),
+    interest: clamp(
+      Math.round(judgeEval.deltas.interest),
+      -MAX_RAW_DELTA,
+      MAX_RAW_DELTA
+    ),
+  };
+
+  const working: MoodDeltas = { ...rawDeltas };
+  const tacticMod = config.tacticModifiers?.[move] ?? 1.0;
+
+  if (tacticMod !== 1.0) {
+    const isRisky = RISKY_MOVES.has(move);
+    let applied = false;
+    for (const axis of AXES) {
+      if (isRisky && working[axis] < 0) {
+        working[axis] *= tacticMod;
+        applied = true;
+      } else if (!isRisky && working[axis] > 0) {
+        working[axis] *= tacticMod;
+        applied = true;
+      }
+    }
+    if (applied) {
+      ruleTrace.push(
+        `Character sensitivity to ${move}: ×${tacticMod.toFixed(2)}`
+      );
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Step 2: Signaling-Game Context Rules, Anti-Spam & Reciprocity
+  // -------------------------------------------------------------------------
+  let backfired = false;
+  let repairedTrust = false;
+  let reciprocityEarned = meta.reciprocityEarned;
+  let nextFractureTurns = meta.trustFractureTurns;
+
+  // 2A. PRESSURE context switch (backfires without trust; closes cleanly with high trust + interest)
+  if (move === "PRESSURE") {
+    if (currentState.trust < 50) {
+      working.trust -= 6;
+      working.patience -= 8;
+      backfired = true;
+      ruleTrace.push(
+        `PRESSURE backfired (trust ${currentState.trust} < 50): -6 trust, -8 patience`
+      );
+    } else if (currentState.trust >= 65 && currentState.interest >= 65) {
+      if (working.interest >= 0) {
+        working.interest += 4;
+      }
+      working.patience += 2;
+      ruleTrace.push(
+        `Decisive PRESSURE close (high trust & interest): +4 interest, +2 patience`
+      );
+    } else {
+      working.patience -= 2;
+      ruleTrace.push(
+        `Moderate PRESSURE friction (trust ${currentState.trust}): -2 patience`
+      );
+    }
+  }
+
+  // 2B. Premature concession on Turn 1 signals low leverage before framing
+  if (move === "CONCESSION" && nextTurn === 1) {
+    working.interest -= 2;
+    ruleTrace.push(`Early CONCESSION on Turn 1: -2 interest (premature leverage loss)`);
+  }
+
+  // 2C. Repetition staleness (anti-spam for constructive/assertive moves)
+  if (!RISKY_MOVES.has(move)) {
+    const streak = countConsecutiveMove(meta.recentMoves, move);
+    if (streak >= 1) {
+      const staleFactor = streak === 1 ? 0.75 : 0.5;
+      let applied = false;
+      for (const axis of AXES) {
+        if (working[axis] > 0) {
+          working[axis] *= staleFactor;
+          applied = true;
+        }
+      }
+      if (applied) {
+        ruleTrace.push(
+          `Repeated ${move} (${streak + 1}x in a row): positive gains ×${staleFactor.toFixed(2)}`
+        );
+      }
+    }
+  }
+
+  // 2D. Trust Fracture Repair vs. Unrepaired Cooldown + Rabin Reciprocity
+  if (nextFractureTurns > 0) {
+    const isRepairMove =
+      (move === "EMPATHY" || move === "CONCESSION") && rawDeltas.trust >= 0;
+
+    if (isRepairMove) {
+      nextFractureTurns = 0;
+      working.trust += 3;
+      repairedTrust = true;
+      reciprocityEarned = true;
+      ruleTrace.push(
+        `Trust repair accepted (${move} cleared active fracture): +3 trust`
+      );
+    } else {
+      if (working.trust > 0) {
+        working.trust *= 0.5;
+        ruleTrace.push(
+          `Active trust fracture (${nextFractureTurns} turn(s) left): positive trust gain ×0.50`
+        );
+      }
+      nextFractureTurns = Math.max(0, nextFractureTurns - 1);
+    }
+  } else if (
+    meta.previousStance === "GUARDED" &&
+    (move === "EMPATHY" || move === "CONCESSION") &&
+    working.trust > 0
+  ) {
+    working.trust += 2;
+    working.patience += 2;
+    reciprocityEarned = true;
+    ruleTrace.push(
+      `Rabin reciprocity boost (${move} while guarded): +2 trust, +2 patience`
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Step 3: Cross-Axis Coupling & Behavioral Economics
+  // -------------------------------------------------------------------------
+
+  // 3A. Cheap-Talk Credibility Filter (Crawford-Sobel): low trust discounts interest gains
+  if (working.interest > 0) {
+    const credibility = 0.4 + 0.6 * (currentState.trust / 100);
+    working.interest *= credibility;
+    if (credibility < 0.85) {
+      ruleTrace.push(
+        `Cheap-talk filter (trust ${currentState.trust}): interest gain ×${credibility.toFixed(2)}`
+      );
+    }
+  }
+
+  // 3B. Friction Amplifier: low patience magnifies negative hits on trust/interest
+  if (currentState.patience < 35) {
+    let amplified = false;
+    if (working.trust < 0) {
+      working.trust *= 1.25;
+      amplified = true;
+    }
+    if (working.interest < 0) {
+      working.interest *= 1.25;
+      amplified = true;
+    }
+    if (amplified) {
+      ruleTrace.push(
+        `Low-patience friction amplifier (patience ${currentState.patience} < 35): negative impact ×1.25`
+      );
+    }
+  }
+
+  // 3C. Prospect Theory Loss Aversion + Betrayal Aversion on negative trust
+  if (working.trust < 0) {
+    const lossMult = Math.max(1, config.lossAversionMultiplier);
+    working.trust *= lossMult;
+    if (lossMult > 1) {
+      ruleTrace.push(`Loss aversion on trust: ×${lossMult.toFixed(2)}`);
+    }
+
+    const isBetrayal =
+      currentState.trust >= 65 &&
+      (backfired || move === "DISMISSIVE" || rawDeltas.trust <= -8);
+    if (isBetrayal) {
+      working.trust *= 1.2;
+      ruleTrace.push(
+        `Betrayal aversion (breaking trust ≥ 65): extra ×1.20 penalty`
+      );
+    }
+  }
+
+  // 3D. Saturation / Diminishing Marginal Utility above 65
+  for (const axis of AXES) {
+    if (working[axis] > 0 && currentState[axis] > 65) {
+      const sat = saturationFactor(currentState[axis]);
+      working[axis] *= sat;
+      if (sat <= 0.8) {
+        ruleTrace.push(
+          `Diminishing returns on ${axis} (${currentState[axis]}): gain ×${sat.toFixed(2)}`
+        );
+      }
+    }
+  }
+
+  // 3E. Check if this turn triggered a fresh trust fracture
+  let triggeredFracture = false;
+  if (rawDeltas.trust <= -10 || working.trust <= -14) {
+    nextFractureTurns = 2;
+    triggeredFracture = true;
+    ruleTrace.push(
+      `Trust fracture triggered: positive trust gains halved for next 2 turns unless repaired`
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Step 4: Rubinstein Time Cost (Dynamic Patience Decay)
+  // -------------------------------------------------------------------------
+  const baseDecay = Math.max(0, config.patienceDecayPerTurn);
+  const lowSignalStall =
+    move === "VAGUE" ||
+    (Math.abs(rawDeltas.trust) + Math.abs(rawDeltas.interest) < 4 &&
+      rawDeltas.patience <= 0);
+
+  let timeCost = baseDecay;
+  if (lowSignalStall && baseDecay > 0) {
+    timeCost = baseDecay * 2;
+    ruleTrace.push(`Rubinstein time cost (stalling/vague): -${timeCost} patience`);
+  } else if (working.interest >= 7 && baseDecay > 0) {
+    timeCost = 0;
+    ruleTrace.push(`High engagement momentum: turn time cost waived`);
+  } else if (currentState.trust >= 75 && baseDecay > 1) {
+    timeCost = Math.max(1, Math.floor(baseDecay / 2));
+    ruleTrace.push(`High-trust buffer: reduced time cost (-${timeCost} patience)`);
+  } else if (baseDecay > 0) {
+    ruleTrace.push(`Turn time cost: -${timeCost} patience`);
+  }
+
+  working.patience -= timeCost;
+
+  // -------------------------------------------------------------------------
+  // Step 5: Apply Deltas, Clamp [0, 100], Compute Cobb-Douglas Payoff & Surplus
+  // -------------------------------------------------------------------------
+  const newState: MoodState = {
+    trust: Math.round(clamp(currentState.trust + working.trust, 0, 100)),
+    patience: Math.round(clamp(currentState.patience + working.patience, 0, 100)),
+    interest: Math.round(clamp(currentState.interest + working.interest, 0, 100)),
+  };
+
+  const effectiveDeltas: MoodDeltas = {
+    trust: newState.trust - currentState.trust,
+    patience: newState.patience - currentState.patience,
+    interest: newState.interest - currentState.interest,
+  };
+
+  const payoffAfter = computePayoff(newState, config.weights);
+  const payoffDelta = round1(payoffAfter - payoffBefore);
+  const surplus = round1(payoffAfter - config.reservationValue);
+
+  // -------------------------------------------------------------------------
+  // Step 6: Deterministic Outcome Resolution
+  // -------------------------------------------------------------------------
+  let breachedFloorAxis: MoodAxis | null = null;
+  for (const axis of AXES) {
+    const floor = config.hardFloors[axis];
+    if (floor !== undefined && newState[axis] <= floor) {
+      breachedFloorAxis = axis;
+      break;
+    }
+  }
+
+  const winFloorsMet = AXES.every((axis) => {
+    const minReq = config.winFloors[axis];
+    return minReq === undefined || newState[axis] >= minReq;
+  });
+
+  let outcome: OutcomeStatus = "ONGOING";
+
+  if (breachedFloorAxis !== null) {
+    outcome = "LOSS";
+    ruleTrace.push(
+      `Hard floor breached (${breachedFloorAxis} = ${newState[breachedFloorAxis]} ≤ ${config.hardFloors[breachedFloorAxis]}): walk-away triggered`
+    );
+  } else if (nextTurn > config.graceTurnsBeforeBatnaExit && surplus < 0) {
+    outcome = "LOSS";
+    ruleTrace.push(
+      `Payoff (${payoffAfter}) dropped below BATNA reservation value (${config.reservationValue}): walk-away triggered`
+    );
+  } else if (
+    nextTurn >= config.minTurnsBeforeWin &&
+    winFloorsMet &&
+    payoffAfter >= config.strongWinThreshold
+  ) {
+    outcome = "STRONG_WIN";
+    ruleTrace.push(
+      `Payoff (${payoffAfter}) cleared strong-win threshold (${config.strongWinThreshold}) with all axis floors met`
+    );
+  } else if (
+    nextTurn >= config.minTurnsBeforeWin &&
+    winFloorsMet &&
+    payoffAfter >= config.winThreshold
+  ) {
+    outcome = "WIN";
+    ruleTrace.push(
+      `Payoff (${payoffAfter}) cleared win threshold (${config.winThreshold}) with all axis floors met`
+    );
+  } else if (nextTurn >= config.maxTurns) {
+    if (surplus >= 0) {
+      outcome = "PARTIAL";
+      ruleTrace.push(
+        `Max turns (${config.maxTurns}) reached with positive BATNA surplus (+${surplus}): partial outcome`
+      );
+    } else {
+      outcome = "LOSS";
+      ruleTrace.push(
+        `Max turns (${config.maxTurns}) reached below BATNA (${config.reservationValue}): loss`
+      );
+    }
+  } else if (
+    nextTurn >= config.minTurnsBeforeWin &&
+    payoffAfter >= config.winThreshold &&
+    !winFloorsMet
+  ) {
+    const missing = AXES.filter(
+      (axis) =>
+        config.winFloors[axis] !== undefined &&
+        newState[axis] < (config.winFloors[axis] as number)
+    );
+    ruleTrace.push(
+      `Payoff hit win threshold, but win floor blocked on: ${missing.join(", ")}`
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Step 7: Stance (with Hysteresis) + Tactical Character Counter-Move
+  // -------------------------------------------------------------------------
+  let stance: Stance;
+  let characterAction: CharacterAction;
+
+  if (outcome === "STRONG_WIN") {
+    stance = "CLOSING_STRONG_WIN";
+    characterAction = "CLOSE_STRONG_WIN";
+  } else if (outcome === "WIN") {
+    stance = "CLOSING_WIN";
+    characterAction = "CLOSE_WIN";
+  } else if (outcome === "PARTIAL") {
+    stance = "CLOSING_PARTIAL";
+    characterAction = "CLOSE_PARTIAL";
+  } else if (outcome === "LOSS") {
+    stance = "WALKING_AWAY";
+    characterAction = "WALK_AWAY";
+  } else if (nextFractureTurns > 0) {
+    stance = "FRACTURED";
+    characterAction = "DEESCALATE_TEST";
+  } else if (newState.patience <= 32) {
+    stance = "LOSING_PATIENCE";
+    characterAction = "WARN_CLOCK";
+  } else {
+    // Hysteresis: harder to climb back out of GUARDED / FRACTURED than to stay WARMING_UP
+    const wasCool =
+      meta.previousStance === "GUARDED" || meta.previousStance === "FRACTURED";
+    const warmUpSurplusThreshold = wasCool ? 12 : 6;
+
+    if (payoffAfter >= config.winThreshold - 8 && newState.trust >= 55) {
+      stance = "ENGAGED";
+    } else if (surplus >= warmUpSurplusThreshold) {
+      stance = "WARMING_UP";
+    } else {
+      stance = "GUARDED";
+    }
+
+    // Deterministic counter-move selection based on stance & user's tactic
+    if (stance === "ENGAGED") {
+      const strongPositiveMove =
+        (move === "EVIDENCE" || move === "EMPATHY" || move === "CONCESSION") &&
+        effectiveDeltas.trust + effectiveDeltas.interest >= 8;
+      characterAction = strongPositiveMove ? "SMALL_CONCESSION" : "LEAN_IN";
+    } else if (stance === "WARMING_UP") {
+      if (
+        (move === "ANCHOR" || move === "PUSHBACK") &&
+        newState.trust < 60
+      ) {
+        characterAction = "PROBE";
+      } else if (repairedTrust || (reciprocityEarned && effectiveDeltas.trust >= 6)) {
+        characterAction = "SMALL_CONCESSION";
+      } else if (move === "CURIOSITY" || move === "EVIDENCE") {
+        characterAction = "LEAN_IN";
+      } else {
+        characterAction = "HOLD_FIRM";
+      }
+    } else {
+      // GUARDED
+      characterAction =
+        move === "EVIDENCE" || move === "ANCHOR" ? "PROBE" : "HOLD_FIRM";
+    }
+  }
+
+  const outcomeLabel =
+    outcome === "STRONG_WIN"
+      ? outcomeLabels?.strongWin
+      : outcome === "WIN"
+        ? outcomeLabels?.win
+        : outcome === "PARTIAL"
+          ? outcomeLabels?.partial
+          : outcome === "LOSS"
+            ? outcomeLabels?.loss
+            : undefined;
+
+  const directive = buildCharacterDirective(
+    stance,
+    characterAction,
+    newState,
+    outcome,
+    outcomeLabel
+  );
+
+  const nextRecentMoves = [...meta.recentMoves, move].slice(-RECENT_MOVES_LIMIT);
+
+  const nextMeta: EngineMeta = {
+    turnNumber: nextTurn,
+    trustFractureTurns: nextFractureTurns,
+    recentMoves: nextRecentMoves,
+    previousStance: stance,
+    reciprocityEarned,
+  };
+
+  return {
+    previousState: currentState,
+    newState,
+    rawDeltas,
+    effectiveDeltas,
+    payoffBefore,
+    payoffAfter,
+    payoffDelta,
+    surplus,
+    outcome,
+    stance,
+    characterAction,
+    directive,
+    nextMeta,
+    ruleTrace,
+    backfired,
+    repairedTrust,
+    triggeredFracture,
+  };
+}

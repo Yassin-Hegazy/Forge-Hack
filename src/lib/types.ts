@@ -1,0 +1,262 @@
+/**
+ * Core domain types for ActAKT.
+ * Shared across the pure game-theory engine, scenario data files,
+ * server-side LLM layer, and client UI.
+ */
+
+export type MoodAxis = "trust" | "patience" | "interest";
+
+export interface MoodState {
+  trust: number; // 0 - 100
+  patience: number; // 0 - 100
+  interest: number; // 0 - 100
+}
+
+export interface MoodDeltas {
+  trust: number;
+  patience: number;
+  interest: number;
+}
+
+/**
+ * 10 universal social/strategic moves classified by the Judge LLM.
+ * Declared as a const tuple so Zod can validate against the exact same list.
+ */
+export const STRATEGIC_MOVES = [
+  // Constructive moves
+  "EVIDENCE",
+  "EMPATHY",
+  "CURIOSITY",
+  // Assertive / framing moves
+  "ANCHOR",
+  "PUSHBACK",
+  "CONCESSION",
+  // Risky / negative moves
+  "VAGUE",
+  "PRESSURE",
+  "DEFENSIVE",
+  "DISMISSIVE",
+] as const;
+
+export type StrategicMove = (typeof STRATEGIC_MOVES)[number];
+
+export type OutcomeStatus =
+  | "ONGOING"
+  | "STRONG_WIN"
+  | "WIN"
+  | "PARTIAL"
+  | "LOSS";
+
+export type Stance =
+  | "GUARDED"
+  | "WARMING_UP"
+  | "ENGAGED"
+  | "LOSING_PATIENCE"
+  | "FRACTURED"
+  | "CLOSING_STRONG_WIN"
+  | "CLOSING_WIN"
+  | "CLOSING_PARTIAL"
+  | "WALKING_AWAY";
+
+/**
+ * Deterministic tactical counter-move chosen by the game-theory engine
+ * and handed to the Character LLM to express in natural dialogue.
+ */
+export type CharacterAction =
+  | "PROBE"
+  | "HOLD_FIRM"
+  | "SMALL_CONCESSION"
+  | "LEAN_IN"
+  | "WARN_CLOCK"
+  | "DEESCALATE_TEST"
+  | "CLOSE_STRONG_WIN"
+  | "CLOSE_WIN"
+  | "CLOSE_PARTIAL"
+  | "WALK_AWAY";
+
+/**
+ * Lightweight engine memory carried turn-to-turn alongside MoodState.
+ * Plain JSON-serializable object so stateless API routes need no database.
+ */
+export interface EngineMeta {
+  turnNumber: number; // 0 before user's first message; 1..N after each user turn
+  trustFractureTurns: number; // 0 = healthy; >0 = trust fractured, needs repair
+  recentMoves: StrategicMove[]; // Rolling history (most recent last) for anti-spam rules
+  previousStance: Stance; // Used for stance hysteresis (prevents erratic mood swings)
+  reciprocityEarned: boolean; // True if user showed goodwill while character was guarded
+}
+
+export interface GameTheoryConfig {
+  initialState: MoodState;
+  /** Cobb-Douglas preference exponents (normalized internally if needed; should sum to 1.0). */
+  weights: MoodState;
+  /** BATNA walk-away utility floor (0 - 100). */
+  reservationValue: number;
+  /** Utility required for standard WIN. */
+  winThreshold: number;
+  /** Utility required for top-tier STRONG_WIN. */
+  strongWinThreshold: number;
+  /** Instant walk-away thresholds on individual axes (checked every turn). */
+  hardFloors: Partial<MoodState>;
+  /** Minimum per-axis scores required to qualify for WIN or STRONG_WIN. */
+  winFloors: Partial<MoodState>;
+  /** Base Rubinstein time-cost subtracted from patience each turn. */
+  patienceDecayPerTurn: number;
+  /** Prospect-theory multiplier applied to negative trust deltas (e.g. 1.35). */
+  lossAversionMultiplier: number;
+  /** Character-specific move multipliers (e.g. { EVIDENCE: 1.3, VAGUE: 1.4 }). */
+  tacticModifiers?: Partial<Record<StrategicMove, number>>;
+  /** Minimum turns before WIN / STRONG_WIN can trigger. */
+  minTurnsBeforeWin: number;
+  /** Early turns where low payoff warns/fractures instead of immediate BATNA walk-away. */
+  graceTurnsBeforeBatnaExit: number;
+  /** Maximum turns before the engine forces a PARTIAL or LOSS resolution. */
+  maxTurns: number;
+}
+
+export interface HiddenBrief {
+  goal: string;
+  limits: string;
+  personality: string;
+  winsThemOver: string[];
+  putsThemOff: string[];
+}
+
+export interface OutcomeLabels {
+  strongWin: string;
+  win: string;
+  partial: string;
+  loss: string;
+}
+
+export interface CharacterProfile {
+  id: string;
+  name: string;
+  role: string;
+  difficulty: "Easy" | "Medium" | "Hard";
+  avatarEmoji: string;
+  publicBio: string;
+  openingMessage: string;
+  hiddenBrief: HiddenBrief;
+  gameTheory: GameTheoryConfig;
+  outcomeLabels: OutcomeLabels;
+}
+
+export type ScenarioCategory =
+  | "interview"
+  | "negotiation"
+  | "social"
+  | "conflict"
+  | "networking";
+
+export interface Scenario {
+  id: string;
+  title: string;
+  category: ScenarioCategory;
+  tagline: string;
+  userObjective: string;
+  axisLabels?: Partial<Record<MoodAxis, string>>;
+  characters: CharacterProfile[];
+}
+
+/** Safe client-facing character shape (strips hiddenBrief so it stays server-side). */
+export type PublicCharacterProfile = Omit<CharacterProfile, "hiddenBrief">;
+
+export interface PublicScenario extends Omit<Scenario, "characters"> {
+  characters: PublicCharacterProfile[];
+}
+
+/** Validated output from the Judge LLM (or mock judge during local simulation). */
+export interface JudgeEvaluation {
+  reason: string;
+  move: StrategicMove;
+  deltas: MoodDeltas;
+  tip: string;
+  fallbackUsed?: boolean;
+}
+
+/** Complete deterministic result of advancing the game-theory engine by one turn. */
+export interface EngineStepResult {
+  previousState: MoodState;
+  newState: MoodState;
+  rawDeltas: MoodDeltas;
+  effectiveDeltas: MoodDeltas;
+  payoffBefore: number;
+  payoffAfter: number;
+  payoffDelta: number;
+  surplus: number; // payoffAfter - reservationValue
+  outcome: OutcomeStatus;
+  stance: Stance;
+  characterAction: CharacterAction;
+  directive: string;
+  nextMeta: EngineMeta;
+  ruleTrace: string[];
+  backfired: boolean;
+  repairedTrust: boolean;
+  triggeredFracture: boolean;
+}
+
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface TurnRecord {
+  turnNumber: number; // 0 = opening state before user speaks; 1..N = user turns
+  userMessage?: string;
+  characterReply: string;
+  stateAfter: MoodState;
+  payoffAfter: number;
+  payoffDelta: number;
+  surplusAfter: number;
+  effectiveDeltas?: MoodDeltas;
+  move?: StrategicMove;
+  judgeReason?: string;
+  coachingTip?: string;
+  stance: Stance;
+  characterAction?: CharacterAction;
+  outcome: OutcomeStatus;
+  ruleTrace: string[];
+  backfired?: boolean;
+  repairedTrust?: boolean;
+  triggeredFracture?: boolean;
+  judgeFallbackUsed?: boolean;
+}
+
+export type TurningPointKind =
+  | "BREAKTHROUGH"
+  | "MISSTEP"
+  | "FRACTURE"
+  | "RECOVERY"
+  | "DECISIVE";
+
+export interface TurningPoint {
+  turnNumber: number;
+  kind: TurningPointKind;
+  badge: string;
+  userMessage: string;
+  characterReply: string;
+  move?: StrategicMove;
+  payoffDelta: number;
+  effectiveDeltas: MoodDeltas;
+  judgeReason: string;
+  coachingTip: string;
+  ruleTrace: string[];
+}
+
+export interface SessionSummary {
+  totalTurns: number;
+  outcome: OutcomeStatus;
+  initialPayoff: number;
+  finalPayoff: number;
+  netPayoffChange: number;
+  peakPayoff: number;
+  lowestPayoff: number;
+  strongestAxis: MoodAxis;
+  weakestAxis: MoodAxis;
+  mostUsedMove: StrategicMove | null;
+  fractureCount: number;
+  backfireCount: number;
+  headlineInsight: string;
+  turningPoints: TurningPoint[];
+}
