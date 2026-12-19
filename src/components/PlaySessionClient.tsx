@@ -1,0 +1,249 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+import { createInitialEngineState } from "@/lib/engine/gameTheory";
+import type {
+  ChatMessage,
+  EngineMeta,
+  MoodState,
+  OutcomeStatus,
+  PublicCharacterProfile,
+  PublicScenario,
+  TurnRecord,
+} from "@/lib/types";
+import { ChatInterface } from "./ChatInterface";
+import { ReplayDashboard } from "./ReplayDashboard";
+
+interface PlaySessionClientProps {
+  scenario: PublicScenario;
+  character: PublicCharacterProfile;
+  providerBadge: string;
+}
+
+interface StoredSession {
+  messages: ChatMessage[];
+  turns: TurnRecord[];
+  currentState: MoodState;
+  engineMeta: EngineMeta;
+  outcome: OutcomeStatus;
+  outcomeLabel?: string;
+}
+
+function buildFreshSession(character: PublicCharacterProfile): StoredSession {
+  const init = createInitialEngineState(character.gameTheory);
+  return {
+    messages: [{ role: "assistant", content: character.openingMessage }],
+    turns: [
+      {
+        turnNumber: 0,
+        characterReply: character.openingMessage,
+        stateAfter: init.state,
+        payoffAfter: init.payoff,
+        payoffDelta: 0,
+        surplusAfter: init.surplus,
+        stance: init.stance,
+        outcome: "ONGOING",
+        ruleTrace: ["Initial Turn 0 state"],
+      },
+    ],
+    currentState: init.state,
+    engineMeta: init.meta,
+    outcome: "ONGOING",
+    outcomeLabel: undefined,
+  };
+}
+
+export function PlaySessionClient({
+  scenario,
+  character,
+  providerBadge,
+}: PlaySessionClientProps) {
+  const storageKey = `actakt_session_${scenario.id}_${character.id}`;
+
+  const [session, setSession] = useState<StoredSession>(() =>
+    buildFreshSession(character)
+  );
+  const [view, setView] = useState<"chat" | "replay">("chat");
+  const [draft, setDraft] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [retryCountdown, setRetryCountdown] = useState(0);
+  const [hydrated, setHydrated] = useState(false);
+
+  // Restore session from sessionStorage on mount so refreshes don't wipe progress
+  useEffect(() => {
+    try {
+      const saved = window.sessionStorage.getItem(storageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved) as StoredSession;
+        if (
+          Array.isArray(parsed.messages) &&
+          Array.isArray(parsed.turns) &&
+          parsed.currentState &&
+          parsed.engineMeta
+        ) {
+          setSession(parsed);
+        }
+      }
+    } catch {
+      // Ignore corrupted storage
+    } finally {
+      setHydrated(true);
+    }
+  }, [storageKey]);
+
+  // Mirror state to sessionStorage
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      window.sessionStorage.setItem(storageKey, JSON.stringify(session));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [session, storageKey, hydrated]);
+
+  // Countdown timer for HTTP 429 rate-limit feedback
+  useEffect(() => {
+    if (retryCountdown <= 0) return;
+    const timer = window.setInterval(() => {
+      setRetryCountdown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [retryCountdown]);
+
+  async function handleSend() {
+    const trimmed = draft.trim();
+    if (!trimmed || isLoading || retryCountdown > 0 || session.outcome !== "ONGOING") {
+      return;
+    }
+
+    setErrorMessage(null);
+    setIsLoading(true);
+
+    const nextMessages: ChatMessage[] = [
+      ...session.messages,
+      { role: "user", content: trimmed },
+    ];
+
+    try {
+      const res = await fetch("/api/turn", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scenarioId: scenario.id,
+          characterId: character.id,
+          messages: nextMessages,
+          currentState: session.currentState,
+          engineMeta: session.engineMeta,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (res.status === 429) {
+        const waitSec =
+          typeof data.retryAfterSeconds === "number"
+            ? data.retryAfterSeconds
+            : 15;
+        setRetryCountdown(waitSec);
+        setErrorMessage(
+          data.error ??
+            `Rate limit reached — please wait ${waitSec}s and retry.`
+        );
+        return;
+      }
+
+      if (!res.ok) {
+        setErrorMessage(
+          data.error ?? "Could not complete turn. Please try again."
+        );
+        return;
+      }
+
+      // Success: clear draft and commit turn atomically
+      setDraft("");
+      setSession((prev) => ({
+        messages: [
+          ...prev.messages,
+          { role: "user", content: trimmed },
+          { role: "assistant", content: data.characterReply },
+        ],
+        turns: [...prev.turns, data.turnRecord as TurnRecord],
+        currentState: data.nextState as MoodState,
+        engineMeta: data.nextMeta as EngineMeta,
+        outcome: data.outcome as OutcomeStatus,
+        outcomeLabel: data.outcomeLabel as string | undefined,
+      }));
+    } catch {
+      setErrorMessage(
+        "Network error reaching /api/turn. Your draft is preserved — try again."
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  function handleReset() {
+    const fresh = buildFreshSession(character);
+    setSession(fresh);
+    setDraft("");
+    setErrorMessage(null);
+    setRetryCountdown(0);
+    setView("chat");
+    try {
+      window.sessionStorage.removeItem(storageKey);
+    } catch {
+      // Ignore
+    }
+  }
+
+  return (
+    <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
+      <div className="mb-4 flex items-center justify-between">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 transition hover:text-zinc-100"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          All Scenarios
+        </Link>
+        <span className="text-xs font-semibold tracking-wider text-zinc-500">
+          ActAKT PRACTICE GYM
+        </span>
+      </div>
+
+      {view === "chat" ? (
+        <ChatInterface
+          scenario={scenario}
+          character={character}
+          messages={session.messages}
+          draft={draft}
+          onDraftChange={setDraft}
+          onSend={handleSend}
+          onEndEarly={() => setView("replay")}
+          onViewReplay={() => setView("replay")}
+          onReset={handleReset}
+          turnNumber={session.engineMeta.turnNumber}
+          maxTurns={character.gameTheory.maxTurns}
+          outcome={session.outcome}
+          outcomeLabel={session.outcomeLabel}
+          isLoading={isLoading}
+          errorMessage={errorMessage}
+          retryCountdown={retryCountdown}
+          providerBadge={providerBadge}
+        />
+      ) : (
+        <ReplayDashboard
+          scenario={scenario}
+          character={character}
+          turns={session.turns}
+          outcomeLabel={session.outcomeLabel}
+          onBackToChat={() => setView("chat")}
+          onRetry={handleReset}
+        />
+      )}
+    </main>
+  );
+}
