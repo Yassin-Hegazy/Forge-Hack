@@ -1,0 +1,189 @@
+# ActAKT — Social Practice Gym Powered by Behavioral Game Theory
+
+> **Built for ForgeHacks** · Practice high-stakes real-life conversations against AI characters with hidden agendas, walk-away limits, and a deterministic behavioral game-theory engine — then inspect a turn-by-turn mood replay showing the exact moment you won or lost the room.
+
+---
+
+## Why ActAKT?
+
+Gen Z grew up texting more than negotiating face-to-face. When the first real salary negotiation, tough technical interview, boundary conversation with a manager, or crowded career fair hits, most people only get feedback **after** they've already lost the offer or burned the bridge.
+
+Standard AI roleplay chatbots feel unrealistic because the LLM improvises both the dialogue *and* whether you "won" — usually being way too agreeable (leniency bias) with zero visibility into *why* a conversation shifted.
+
+**ActAKT solves this by decoupling language from strategy.** Every turn runs through a **Judge LLM → Deterministic Behavioral Game-Theory Engine (plain TypeScript) → State-Conditioned Character LLM** pipeline. Hidden mood stays locked during the chat so you practice reading real social cues, and unlocks at the end in an interactive Recharts replay with highlighted turning points, coaching notes, and the exact math rules that fired.
+
+---
+
+## Architecture & Turn Pipeline
+
+```text
+User sends reply (Turn t)
+        │
+        ▼
+POST /api/turn (Next.js App Router — stateless, keys strictly server-side)
+  │
+  ├─ 1. JUDGE LLM (Groq Llama 3.3 70B, JSON mode, temp 0.2)
+  │      Evaluates ONLY the latest user message against the server-only hiddenBrief.
+  │      Generates `reason` BEFORE numbers to curb score drift; validated via Zod
+  │      with automatic safe fallback if JSON is ever malformed.
+  │      Outputs: { reason, move (1 of 10 tactics), trust, patience, interest, tip }
+  │
+  ├─ 2. BEHAVIORAL GAME-THEORY ENGINE (Pure TypeScript — src/lib/engine/gameTheory.ts)
+  │      Deterministic 7-step state transition (zero LLM involvement):
+  │        • Character tactic sensitivities & signaling-game rules (e.g. PRESSURE backfire)
+  │        • Anti-spam repetition decay & trust-fracture repair (Rabin reciprocity)
+  │        • Cheap-talk credibility filter (Crawford-Sobel) & low-patience friction
+  │        • Prospect Theory loss aversion, betrayal shock & diminishing returns
+  │        • Rubinstein per-turn patience time cost (waived on momentum, 2x on stalling)
+  │        • Cobb-Douglas utility U(s) = T^wT · P^wP · I^wI vs. BATNA reservation floor
+  │        • Deterministic outcome (STRONG_WIN / WIN / PARTIAL / LOSS) + stance (with
+  │          hysteresis) + tactical counter-move (PROBE, HOLD_FIRM, SMALL_CONCESSION...)
+  │
+  └─ 3. CHARACTER LLM (Groq Llama 3.3 70B, temp 0.7)
+         Receives the hidden brief + exact [ENGINE DIRECTIVE] (stance & tactical move).
+         Translates the engine's deterministic decision into 2–4 natural human sentences
+         without ever leaking hidden scores or limits.
+        │
+        ▼
+Client updates chat & sessionStorage → on completion (or "End & Review"),
+renders the Recharts Mood Trajectory + Turning Points + Engine Rule Trace.
+```
+
+---
+
+## Five Real-Life Situations (10 Characters)
+
+All scenarios and characters live purely in `src/data/scenarios/` — adding a new situation or persona requires **zero changes** to the engine, API route, or UI.
+
+| Situation | Characters | Difficulty | Custom Replay Axes | Core Dynamic |
+| :--- | :--- | :--- | :--- | :--- |
+| **Salary Negotiation** | Maya Chen (Hiring Manager) · Tariq Mansour (Startup Founder) | Medium · Hard | Credibility · Patience · Deal Value | Evidence-backed anchoring vs. runway empathy & premature ultimatum backfire |
+| **Job Interview** | Devon Brooks (Hiring Manager) · Nadia Al-Khatib (Staff Engineer) | Easy · Hard | Credibility · Engagement · Hire Signal | Real ownership & trade-off rigor vs. rehearsed clichés and bluffing penalties |
+| **Meeting Someone New** | Chloe Park (Design Student) · Samir Haddad (Indie Filmmaker) | Easy · Medium | Comfort · Social Battery · Spark | Genuine curiosity & reciprocity vs. low social battery and interview-style small talk |
+| **Hard Conversation** | Omar Farouk (Capstone Partner) · Elena Morales (Team Lead) | Medium · Hard | Respect · Composure · Openness | Empathy + firm boundaries (`PUSHBACK` rewarded calmly) without triggering defensiveness |
+| **Networking** | Rachel Kim (Tech Recruiter) · Dr. Karim Zaki (Principal AI Eng) | Medium · Hard | Credibility · Time Left · Follow-Up Pull | High Rubinstein time decay at a crowded booth; anti-transactional curiosity filter |
+
+---
+
+## Tech Stack & Constraints
+
+- **Framework:** Next.js 16 (App Router, TypeScript), Tailwind CSS v4
+- **LLM Layer:** OpenAI-compatible client (`openai` SDK) targeting **Groq (`llama-3.3-70b-versatile`)** with automatic **Cerebras (`llama-3.3-70b`)** backup failover on HTTP `429`, plus a built-in **Offline Mock Mode (`LLM_PROVIDER=mock`)** for zero-key development and testing
+- **Validation:** `zod` for both `/api/turn` request payloads and Judge JSON outputs (with safe neutral fallback)
+- **Visualization:** `recharts` multi-line mood & Cobb-Douglas payoff chart with BATNA / Win reference lines and interactive turning-point markers
+- **State:** Zero database — stateless serverless API routes + client-side React state mirrored to `sessionStorage`
+- **Free-Tier Rate-Limit Care:**
+  - `0` LLM calls on session start (`openingMessage` is authored in scenario data)
+  - `2` compact calls per user turn (`max_tokens`: 220 Judge / 200 Character)
+  - Automatic Groq → Cerebras failover on `429`; if still rate-limited, returns `429` + `Retry-After` so the UI displays a live countdown without losing the user's draft message
+
+---
+
+## Getting Started Locally
+
+### 1. Install dependencies
+```bash
+npm install
+```
+
+### 2. Configure environment variables
+Copy `.env.example` to `.env.local`:
+
+```bash
+cp .env.example .env.local
+```
+
+**Option A — Live AI with Groq (recommended):**
+```env
+LLM_PROVIDER=groq
+GROQ_API_KEY=gsk_your_key_here
+GROQ_MODEL=llama-3.3-70b-versatile
+
+# Optional automatic backup on HTTP 429
+CEREBRAS_API_KEY=
+CEREBRAS_MODEL=llama-3.3-70b
+```
+
+**Option B — Offline Simulator Mode (zero API keys needed):**
+```env
+LLM_PROVIDER=mock
+```
+
+### 3. Run the dev server
+```bash
+npm run dev
+```
+Open [http://localhost:3000](http://localhost:3000).
+
+---
+
+## Verification & Offline Engine Simulator
+
+Because the game-theory engine is pure TypeScript, you can verify all behavioral dynamics and all 10 character configs directly from the terminal with zero API calls:
+
+```bash
+# Run Cobb-Douglas math assertions, 5-scenario/10-character audit, and 7 scripted paths
+npm run sim
+
+# Test Judge Zod parsing, malformed-JSON fallback safety, and /api/turn mock pipeline
+npm run test:llm
+
+# TypeScript strict check & Next.js production build
+npm run typecheck
+npm run build
+```
+
+---
+
+## Adding a New Scenario or Character
+
+1. Create a new file in `src/data/scenarios/<your-scenario>.ts` exporting a `Scenario` object (bio, opening message, `hiddenBrief`, `gameTheory` config, and `outcomeLabels`).
+2. Import and add it to the `SCENARIOS` array in `src/data/scenarios/index.ts`.
+3. Run `npm run sim` to automatically verify your weights, BATNA margins, and thresholds.
+
+No engine, API route, or UI code needs to be touched.
+
+---
+
+## Deploying to Vercel (Free Tier)
+
+1. Push this repository to GitHub (`git push -u origin main`).
+2. Import the repository at [vercel.com/new](https://vercel.com/new).
+3. Add environment variables in **Project Settings → Environment Variables**:
+   - `LLM_PROVIDER` = `groq`
+   - `GROQ_API_KEY` = your Groq API key
+   - *(Optional)* `CEREBRAS_API_KEY` = your Cerebras backup key
+4. Deploy — Next.js App Router and `/api/turn` work out of the box with zero extra configuration.
+
+---
+
+## Project Structure
+
+```text
+src/
+├── app/
+│   ├── page.tsx                              # Lobby with category-filtered scenario picker
+│   ├── not-found.tsx                         # Clean 404 fallback
+│   ├── play/[scenarioId]/[characterId]/      # Server-guarded room (strips hiddenBrief)
+│   └── api/turn/route.ts                     # Judge -> Game-Theory Engine -> Character endpoint
+├── components/
+│   ├── ScenarioPicker.tsx / ScenarioCard.tsx # Home category filter & character cards
+│   ├── PlaySessionClient.tsx                 # Client state, sessionStorage & 429 countdown
+│   ├── ChatInterface.tsx                     # Hidden-mood chat room & outcome banner
+│   ├── ReplayDashboard.tsx                   # End-of-session debrief & engine rule traces
+│   ├── MoodChart.tsx                         # Recharts trajectory + BATNA/Win reference lines
+│   └── TurningPointList.tsx                  # Highlighted breakthrough/misstep coaching cards
+├── data/scenarios/                           # 5 pure-data scenario modules (10 characters)
+└── lib/
+    ├── types.ts                              # Shared domain contracts
+    ├── engine/
+    │   ├── gameTheory.ts                     # Pure 7-step behavioral game-theory engine
+    │   └── turningPoints.ts                  # Deterministic replay & turning-point analyzer
+    └── llm/
+        ├── client.ts                         # Swappable Groq / Cerebras / Mock client + 429 failover
+        ├── judge.ts                          # Calibrated Judge prompt + Zod validator + fallback
+        └── character.ts                      # State-conditioned Character prompt builder
+scripts/
+├── simulate-engine.ts                        # 7-path offline engine simulator & registry audit
+└── test-llm-layer.ts                         # Zod judge parser & /api/turn integration tests
+```

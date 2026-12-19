@@ -42,6 +42,54 @@ export default function HomePage() {
 
       {/* Interactive Scenario & Character Picker */}
       <ScenarioPicker scenarios={scenarios} />
+
+      {/* Compact Architecture Footer for Users & Judges */}
+      <footer className="mt-16 rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-6">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-300">
+          Under the Hood — Not a Simple Chat Wrapper
+        </h2>
+        <div className="mt-4 grid gap-4 text-xs leading-relaxed text-zinc-400 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-3.5">
+            <p className="font-semibold text-zinc-200">1. Calibrated Judge</p>
+            <p className="mt-1">
+              Scores each reply in strict Zod-validated JSON (reason generated
+              before numbers) and classifies 10 strategic social tactics.
+            </p>
+          </div>
+          <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-3.5">
+            <p className="font-semibold text-zinc-200">
+              2. Cobb-Douglas &amp; BATNA
+            </p>
+            <p className="mt-1">
+              Pure TypeScript computes non-linear utility{" "}
+              <span className="font-mono text-zinc-300">
+                T^wT · P^wP · I^wI
+              </span>{" "}
+              against hidden walk-away reservation values and hard floors.
+            </p>
+          </div>
+          <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-3.5">
+            <p className="font-semibold text-zinc-200">
+              3. Behavioral Economics
+            </p>
+            <p className="mt-1">
+              Models cheap-talk discounting, Prospect Theory loss &amp; betrayal
+              aversion, trust fractures, anti-spam decay, and Rubinstein time
+              cost.
+            </p>
+          </div>
+          <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-3.5">
+            <p className="font-semibold text-zinc-200">
+              4. State-Driven Replies
+            </p>
+            <p className="mt-1">
+              The engine selects a deterministic stance &amp; tactical
+              counter-move before the character speaks — then replays every
+              turning point.
+            </p>
+          </div>
+        </div>
+      </footer>
     </main>
   );
 }
