@@ -20,6 +20,7 @@ import { deliveryFromTranscript } from "../src/lib/llm/stt";
 import { signState } from "../src/lib/stateToken";
 import { checkRateLimit, resetRateLimit } from "../src/lib/rateLimit";
 import { isFailoverError } from "../src/lib/llm/client";
+import { beatFor, expressivenessFor, faceStateFor, targetExpression } from "../src/lib/face/expression";
 
 async function main() {
   const lookup = getCharacterProfile("negotiation", "maya-chen");
@@ -436,6 +437,23 @@ async function main() {
     const reply = mockCharacterReply(rachel!, { characterAction: action, outcomeLabel: qrLabel } as never);
     assert.ok(!readsOutLabel(reply, qrLabel), `Template for ${action} doesn't read out the label`);
   }
+
+  // 11c. The face: mood leaks coarsely, reactions are brief, Hard characters hide more
+  assert.equal(faceStateFor({ trust: 50, patience: 60, interest: 50 }), "neutral");
+  assert.equal(faceStateFor({ trust: 70, patience: 70, interest: 75 }), "warm");
+  assert.equal(faceStateFor({ trust: 20, patience: 60, interest: 70 }), "cold", "Broken trust shows even when interested");
+  assert.equal(faceStateFor({ trust: 50, patience: 60, interest: 50 }, 70), "uneasy");
+  assert.equal(faceStateFor({ trust: 80, patience: 80, interest: 80 }, 0, "LOSS"), "cold", "The ending sets the face");
+  assert.equal(beatFor({ behaviours: [{ id: "gives_specific_evidence", label: "", level: 2, polarity: "positive", credited: true }] }), "spark");
+  assert.equal(beatFor({ behaviours: [{ id: "gives_specific_evidence", label: "", level: 2, polarity: "positive", credited: false }] }), null, "Uncredited evidence earns no reaction");
+  assert.equal(beatFor({ behaviours: [{ id: "dismissive_or_contempt", label: "", level: 2, polarity: "negative", credited: true }] }), "flinch");
+  assert.equal(beatFor({ move: "VAGUE" }), "skeptic");
+  const coldMood = { trust: 20, patience: 50, interest: 40 };
+  const easyFace = targetExpression({ mood: coldMood, expressiveness: expressivenessFor("Easy") }).expression;
+  const hardFace = targetExpression({ mood: coldMood, expressiveness: expressivenessFor("Hard") }).expression;
+  assert.ok(Math.abs(hardFace.smile) < Math.abs(easyFace.smile) && Math.abs(hardFace.brow) < Math.abs(easyFace.brow), "Hard characters keep a poker face");
+  const phoneFace = targetExpression({ mood: coldMood, idle: "phone", expressiveness: 0.5 }).expression;
+  assert.ok(phoneFace.gazeY > 0.7, "Looking at a phone isn't hidden by a poker face");
 
   // 12. Silence: reading time never counts; voice gets awkward at 4s, typing at 10s
   const msg = "Oh hey, go ahead and take that chair, nobody is sitting there."; // 12 words

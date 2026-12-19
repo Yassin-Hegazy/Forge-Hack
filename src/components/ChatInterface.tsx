@@ -12,14 +12,17 @@ import {
 } from "lucide-react";
 import type {
   ChatMessage,
+  MoodState,
   OutcomeStatus,
   PublicCharacterProfile,
   PublicScenario,
+  TurnRecord,
 } from "@/lib/types";
 import type { Prediction } from "@/lib/debrief";
 import { PreChatPrediction } from "./DebriefPanels";
 import { SilenceRing } from "./SilenceRing";
 import { VoiceInput } from "./VoiceInput";
+import { CharacterFace } from "./CharacterFace";
 import type { AwkwardLevel, Delivery, InputMode } from "@/lib/engine/conversationFlow";
 
 interface ChatInterfaceProps {
@@ -55,6 +58,8 @@ interface ChatInterfaceProps {
   vibe?: AwkwardLevel;
   /** Negotiation: the binding terms, rendered by the app (not the AI). */
   offerCard?: { title: string; text: string; tone: "offer" | "deal" | "final" | "withdrawn" };
+  /** What drives the character's face: the hidden mood leaks onto it, coarsely. */
+  face?: { mood: MoodState; awkwardness?: number; lastTurn?: TurnRecord };
 }
 
 const OUTCOME_BANNER_STYLE: Record<
@@ -116,6 +121,7 @@ export function ChatInterface({
   onTranscript,
   onVoiceError,
   vibe,
+  face,
 }: ChatInterfaceProps) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const isFinished = outcome !== "ONGOING";
@@ -123,6 +129,22 @@ export function ChatInterface({
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading, outcome]);
+
+  const faceEl = (size: number) =>
+    face ? (
+      <CharacterFace
+        characterId={character.id}
+        name={character.name}
+        difficulty={character.difficulty}
+        mood={face.mood}
+        awkwardness={face.awkwardness}
+        outcome={outcome}
+        lastTurn={face.lastTurn}
+        silence={silence}
+        thinking={isLoading}
+        size={size}
+      />
+    ) : null;
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -138,8 +160,11 @@ export function ChatInterface({
       {/* Top Room Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-950/70 px-5 py-3.5">
         <div className="flex items-center gap-3">
+          {face ? (
+            <span className="shrink-0 lg:hidden">{faceEl(48)}</span>
+          ) : null}
           <span
-            className="flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-900 text-xl ring-1 ring-zinc-800"
+            className={`h-10 w-10 items-center justify-center rounded-xl bg-zinc-900 text-xl ring-1 ring-zinc-800 ${face ? "hidden" : "flex"}`}
             aria-hidden="true"
           >
             {character.avatarEmoji}
@@ -221,6 +246,17 @@ export function ChatInterface({
         {scenario.userObjective}
       </div>
 
+      <div className="flex min-h-0 flex-1">
+      {face && (
+        <aside className="hidden w-56 shrink-0 flex-col items-center gap-3 border-r border-zinc-800 bg-zinc-950/40 px-4 py-6 lg:flex">
+          {faceEl(176)}
+          <p className="text-sm font-medium text-zinc-200">{character.name.split(" ").slice(0, 2).join(" ")}</p>
+          <p className="text-center text-[11px] leading-relaxed text-zinc-500">
+            Watch their face. It shows roughly how it&apos;s going, but people hide things.
+          </p>
+        </aside>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col">
       {/* Message Stream */}
       <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
         {messages.map((msg, idx) => {
@@ -389,6 +425,8 @@ export function ChatInterface({
           </div>
         </div>
       )}
+      </div>
+      </div>
     </div>
   );
 }

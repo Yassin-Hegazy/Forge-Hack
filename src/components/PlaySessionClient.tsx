@@ -409,7 +409,7 @@ export function PlaySessionClient({
     : undefined;
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
+    <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6 lg:max-w-5xl">
       <div className="mb-4 flex items-center justify-between">
         <Link
           href="/"
@@ -456,6 +456,11 @@ export function PlaySessionClient({
           onPredict={(p) => setSession((prev) => ({ ...prev, prediction: p }))}
           onSkipPrediction={() => setSession((prev) => ({ ...prev, predictionSkipped: true }))}
           offerCard={offerCard}
+          face={{
+            mood: session.currentState,
+            awkwardness: session.engineMeta.awkwardness,
+            lastTurn: session.turns[session.turns.length - 1],
+          }}
           retryFromTurn={
             session.retry && session.engineMeta.turnNumber === session.retry.fromTurn - 1
               ? session.retry.fromTurn
