@@ -10,6 +10,7 @@ import type {
   OutcomeStatus,
   Stance,
   StrategicMove,
+  TrustBasis,
 } from "../types";
 
 const AXES: readonly MoodAxis[] = ["trust", "patience", "interest"];
@@ -322,6 +323,18 @@ export function stepEngine(
   let reciprocityEarned = meta.reciprocityEarned;
   let nextFractureTurns = meta.trustFractureTurns;
 
+  // Trust typing. The judge's code-derived basis is used when present; scripted
+  // evaluations (simulations) fall back to inferring it from the move.
+  const basis: TrustBasis =
+    judgeEval.trustBasis ??
+    (move === "DISMISSIVE" || move === "DEFENSIVE" || move === "PRESSURE" ? "integrity" : "competence");
+  const fractureType: TrustBasis | null =
+    meta.fractureType ?? (meta.trustFractureTurns > 0 ? "competence" : null);
+  let nextFractureType: TrustBasis | null = fractureType;
+  let fractureLost = meta.fractureLost ?? 0;
+  let cleanStreak = meta.cleanStreak ?? 0;
+  let trustCeiling: number | null = meta.trustCeiling ?? null;
+
   // 2A. PRESSURE context switch (backfires without trust; closes cleanly with high trust + interest)
   if (move === "PRESSURE") {
     if (currentState.trust < 50) {
@@ -378,21 +391,27 @@ export function stepEngine(
     }
   }
 
-  // 2D. Trust fracture: repaired by deeds, not words. An apology or empathy alone
-  // had no significant effect on trust recovery (Schweitzer et al. 2006); what
-  // repairs a lapse is a concrete step: proof or giving ground (Kim et al. 2004;
-  // Lewicki et al. 2016). Empathy still earns its normal (halved) gain.
-  if (nextFractureTurns > 0) {
+  // 2D. Typed trust fractures (Kim et al. 2004; Schweitzer et al. 2006; Lewicki et al. 2016).
+  //  - Competence lapse: repaired by a deed (owning it + a fix, or proof), which
+  //    restores up to half of what was lost. Kind words alone don't repair it.
+  //  - Integrity breach: trust rebuilds at half speed until 3 clean turns in a
+  //    row, and stays capped below its old level for the rest of the session
+  //    (trust damaged by deception never fully recovered). Turn counts and the
+  //    restore share are design parameters.
+  if (fractureType === "competence" && nextFractureTurns > 0) {
     const isRepairMove =
       (move === "CONCESSION" || move === "EVIDENCE") && rawDeltas.trust >= 0;
 
     if (isRepairMove) {
+      const restore = Math.max(3, Math.min(8, Math.round(0.5 * fractureLost)));
+      working.trust += restore;
       nextFractureTurns = 0;
-      working.trust += 3;
+      nextFractureType = null;
+      fractureLost = 0;
       repairedTrust = true;
       reciprocityEarned = true;
       ruleTrace.push(
-        `Trust repaired by a concrete step (${move} cleared the fracture): +3 trust`
+        `Competence lapse repaired by a concrete step (${move}): +${restore} trust (half of what was lost)`
       );
     } else {
       if (working.trust > 0) {
@@ -400,10 +419,33 @@ export function stepEngine(
         ruleTrace.push(
           move === "EMPATHY"
             ? `Fracture still open: kind words alone don't repair it — positive trust gain ×0.50`
-            : `Active trust fracture (${nextFractureTurns} turn(s) left): positive trust gain ×0.50`
+            : `Active competence fracture (${nextFractureTurns} turn(s) left): positive trust gain ×0.50`
         );
       }
       nextFractureTurns = Math.max(0, nextFractureTurns - 1);
+      if (nextFractureTurns === 0) nextFractureType = null;
+    }
+  } else if (fractureType === "integrity") {
+    const cleanTurn = !RISKY_MOVES.has(move) && rawDeltas.trust > 0;
+    cleanStreak = cleanTurn ? cleanStreak + 1 : 0;
+    if (working.trust > 0) {
+      working.trust *= 0.5;
+    }
+    if (cleanStreak >= 3) {
+      nextFractureTurns = 0;
+      nextFractureType = null;
+      fractureLost = 0;
+      repairedTrust = true;
+      ruleTrace.push(
+        `Integrity repaired by 3 consistent turns in a row; trust stays capped at ${trustCeiling ?? "its ceiling"} for this session`
+      );
+    } else {
+      nextFractureTurns = 3 - cleanStreak;
+      ruleTrace.push(
+        cleanTurn
+          ? `Integrity breach: trust rebuilds at half speed (clean turn ${cleanStreak}/3)`
+          : `Integrity breach: clean-turn streak reset (0/3); trust gains ×0.50`
+      );
     }
   } else if (
     meta.previousStance === "GUARDED" &&
@@ -452,25 +494,33 @@ export function stepEngine(
     }
   }
 
-  // 3C. Trust asymmetry: trust is lost faster than it is built ("bad is stronger
-  // than good", Baumeister et al. 2001). The multiplier is a design parameter,
-  // not prospect theory's λ (which describes money and risky choice).
+  // 3C. Trust asymmetry by type. Bad outweighs good in general (Baumeister et al.
+  // 2001), but the direction flips by type: integrity breaches weigh heavily,
+  // while competence is judged mostly on positive information (Kim et al. 2004).
+  // Multipliers are design parameters, not prospect theory's λ.
   if (working.trust < 0) {
-    const lossMult = Math.max(1, config.lossAversionMultiplier);
-    working.trust *= lossMult;
-    if (lossMult > 1) {
-      ruleTrace.push(`Trust asymmetry (losses weigh more): ×${lossMult.toFixed(2)}`);
+    if (basis === "integrity") {
+      const mult = Math.max(1, config.lossAversionMultiplier) + 0.6;
+      working.trust *= mult;
+      ruleTrace.push(`Integrity breach weighs heavily: trust loss ×${mult.toFixed(2)}`);
+      if (currentState.trust >= 65) {
+        working.trust *= 1.2;
+        ruleTrace.push(`Betrayal penalty (breaking trust ≥ 65): extra ×1.20`);
+      }
+      // Doubling down while an integrity breach is still open.
+      const doublingDown =
+        move === "DISMISSIVE" || move === "DEFENSIVE" || judgeEval.severeBreach === true;
+      if (fractureType === "integrity" && doublingDown && working.trust > -15) {
+        working.trust = -15;
+        ruleTrace.push(`Doubled down on an open integrity breach: at least -15 trust`);
+      }
+    } else {
+      working.trust *= 0.8;
+      ruleTrace.push(`Competence miss weighs less: trust loss ×0.80`);
     }
-
-    const isBetrayal =
-      currentState.trust >= 65 &&
-      (backfired || move === "DISMISSIVE" || rawDeltas.trust <= -8);
-    if (isBetrayal) {
-      working.trust *= 1.2;
-      ruleTrace.push(
-        `Betrayal penalty (breaking trust ≥ 65): extra ×1.20`
-      );
-    }
+  } else if (working.trust > 0 && (move === "EVIDENCE" || move === "ANCHOR")) {
+    working.trust *= 1.2;
+    ruleTrace.push(`Good competence information counts extra: trust gain ×1.20`);
   }
 
   // 3D. Saturation / diminishing returns above 65
@@ -486,14 +536,36 @@ export function stepEngine(
     }
   }
 
-  // 3E. Check if this turn triggered a fresh trust fracture
+  // 3E. Did this turn open (or upgrade) a fracture?
   let triggeredFracture = false;
-  if (rawDeltas.trust <= -10 || working.trust <= -14) {
-    nextFractureTurns = 2;
-    triggeredFracture = true;
-    ruleTrace.push(
-      `Trust fracture triggered: positive trust gains halved for next 2 turns unless repaired`
-    );
+  let openedType: TrustBasis | undefined;
+  const severe = judgeEval.severeBreach === true;
+  if (working.trust <= -10 || severe) {
+    openedType = severe ? "integrity" : basis;
+    // An integrity breach always overrides an open competence fracture.
+    if (openedType === "integrity" || nextFractureType !== "integrity") {
+      triggeredFracture = true;
+      nextFractureType = openedType;
+      fractureLost = Math.round(-Math.min(0, working.trust));
+      if (openedType === "integrity") {
+        cleanStreak = 0;
+        nextFractureTurns = 3;
+        // Never fully recovers: capped 10 below its level before the breach, but
+        // never below just above the trust a win requires, so a comeback stays
+        // possible while their best outcome (strong win) is effectively gone.
+        const winFloorTrust = config.winFloors.trust ?? 60;
+        const cap = Math.max(currentState.trust - 10, winFloorTrust + 3);
+        trustCeiling = trustCeiling === null ? cap : Math.min(trustCeiling, cap);
+        ruleTrace.push(
+          `Integrity fracture: trust gains halved until 3 clean turns; trust capped at ${trustCeiling} for the rest of the session`
+        );
+      } else {
+        nextFractureTurns = 2;
+        ruleTrace.push(
+          `Competence fracture: trust gains halved for 2 turns unless you own it and fix it`
+        );
+      }
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -525,8 +597,13 @@ export function stepEngine(
   // -------------------------------------------------------------------------
   // Step 5: Apply Deltas, Clamp [0, 100], Compute Willingness Index & Margin
   // -------------------------------------------------------------------------
+  let nextTrust = Math.round(clamp(currentState.trust + working.trust, 0, 100));
+  if (trustCeiling !== null && working.trust > 0 && nextTrust > trustCeiling) {
+    nextTrust = Math.max(currentState.trust, trustCeiling);
+    ruleTrace.push(`Trust capped at ${trustCeiling} after the integrity breach`);
+  }
   const newState: MoodState = {
-    trust: Math.round(clamp(currentState.trust + working.trust, 0, 100)),
+    trust: nextTrust,
     patience: Math.round(clamp(currentState.patience + working.patience, 0, 100)),
     interest: Math.round(clamp(currentState.interest + working.interest, 0, 100)),
   };
@@ -717,6 +794,11 @@ export function stepEngine(
     recentMoves: nextRecentMoves,
     previousStance: stance,
     reciprocityEarned,
+    fractureType: nextFractureTurns > 0 ? nextFractureType : null,
+    fractureLost,
+    cleanStreak,
+    trustCeiling,
+    ...(meta.nego ? { nego: meta.nego } : {}),
   };
 
   return {
@@ -737,5 +819,7 @@ export function stepEngine(
     backfired,
     repairedTrust,
     triggeredFracture,
+    fractureType: openedType && triggeredFracture ? openedType : undefined,
+    outcomeLabel,
   };
 }

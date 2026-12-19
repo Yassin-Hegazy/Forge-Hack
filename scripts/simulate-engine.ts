@@ -324,10 +324,11 @@ const pathC = runSimulation(
 assert.equal(pathC.summary.outcome, "LOSS", "Expected Path C LOSS");
 assert.ok(pathC.summary.backfireCount >= 1, "Expected Path C backfire");
 
-// PATH D: Fracture & Comeback. Owning it in words (T2) is not enough on its own;
-// the concrete proof on T3 is what repairs trust, so the comeback takes until T7.
+// PATH D: Integrity breach & comeback. An opening ultimatum is an integrity
+// breach: it takes 3 clean turns to repair, and trust stays capped for the rest
+// of the session, so even a strong recovery ends at "partial", not a win.
 const pathD = runSimulation(
-  "Path D — Fracture & Comeback (Backfire T1 -> Owns it T2 -> Proof repairs T3 -> Win T7)",
+  "Path D — Integrity Breach & Comeback (Ultimatum T1 -> 3 clean turns repair -> capped -> Partial)",
   maya,
   [
     {
@@ -400,15 +401,100 @@ const pathD = runSimulation(
         tip: "A concrete plan turns goodwill into a decision.",
       },
     },
+    {
+      userMessage: "Whatever works best for the team on timing — I'm excited either way.",
+      judge: {
+        reason: "Warm close, nothing new.",
+        move: "ANSWER",
+        deltas: { trust: 2, patience: 1, interest: 2 },
+        tip: "End with a clear next step.",
+      },
+    },
+  ]
+);
+assert.equal(
+  pathD.summary.outcome,
+  "PARTIAL",
+  `Expected Path D integrity comeback to stop at PARTIAL, got ${pathD.summary.outcome}`
+);
+assert.ok(
+  pathD.turns.some((t) => t.ruleTrace.some((r) => r.includes("Integrity repaired by 3 consistent turns"))),
+  "Expected Path D to repair the integrity breach after 3 clean turns"
+);
+assert.ok(
+  pathD.turns.some((t) => t.ruleTrace.some((r) => r.includes("trust capped at"))),
+  "Expected Path D to set a session trust cap after the integrity breach"
+);
+
+// PATH D2: Competence slip & comeback. A weak/wrong answer is a competence
+// lapse: owning it AND offering a fix repairs it at once, so a win is still on.
+const pathD2 = runSimulation(
+  "Path D2 — Competence Slip & Comeback (Wrong answer T1 -> Own it + fix T2 -> Win)",
+  maya,
+  [
+    {
+      userMessage: "Honestly I'm not sure what the market rate is, I just looked at one blog post and it said like $130k?",
+      judge: {
+        reason: "Unprepared, unsupported benchmark undermines credibility.",
+        move: "VAGUE",
+        deltas: { trust: -13, patience: -5, interest: -6 },
+        tip: "Come with two or three credible data points.",
+      },
+    },
+    {
+      userMessage: "That was sloppy of me, sorry. Here's what I should have led with: three Series B offers I've seen for this scope were $100k–$104k.",
+      judge: {
+        reason: "Owned the mistake and fixed it with credible data.",
+        move: "CONCESSION",
+        deltas: { trust: 9, patience: 3, interest: 7 },
+        tip: "Owning it and fixing it in one move is the fastest repair.",
+      },
+    },
+    {
+      userMessage: "And on scope: I shipped a billing migration last year that cut failed payments by 30%.",
+      judge: {
+        reason: "Specific, relevant evidence.",
+        move: "EVIDENCE",
+        deltas: { trust: 11, patience: 2, interest: 10 },
+        tip: "Tie it to what her team needs next quarter.",
+      },
+    },
+    {
+      userMessage: "Would $101k work if I own the Q1 reliability roadmap?",
+      judge: {
+        reason: "Clear, justified anchor tied to value.",
+        move: "ANCHOR",
+        deltas: { trust: 8, patience: 3, interest: 9 },
+        tip: "Let her respond before adding anything.",
+      },
+    },
+    {
+      userMessage: "What would you need from me to get that approved this week?",
+      judge: {
+        reason: "Collaborative follow-up.",
+        move: "CURIOSITY",
+        deltas: { trust: 7, patience: 3, interest: 8 },
+        tip: "Good collaborative close.",
+      },
+    },
+    {
+      userMessage: "Great. I can send a short 30-day plan for the roadmap today to support the approval.",
+      judge: {
+        reason: "Concrete next step.",
+        move: "EVIDENCE",
+        deltas: { trust: 8, patience: 2, interest: 7 },
+        tip: "Concrete plans turn goodwill into decisions.",
+      },
+    },
   ]
 );
 assert.ok(
-  pathD.summary.outcome === "WIN" || pathD.summary.outcome === "STRONG_WIN",
-  `Expected Path D comeback to win, got ${pathD.summary.outcome}`
+  pathD2.summary.outcome === "WIN" || pathD2.summary.outcome === "STRONG_WIN",
+  `Expected Path D2 competence comeback to win, got ${pathD2.summary.outcome}`
 );
 assert.ok(
-  pathD.summary.turningPoints.some((tp) => tp.kind === "RECOVERY"),
-  "Expected Path D to highlight a RECOVERY turning point"
+  pathD2.summary.turningPoints.some((tp) => tp.kind === "RECOVERY"),
+  "Expected Path D2 to highlight a RECOVERY turning point"
 );
 
 // PATH E: Anti-Spam Check (Spamming EMPATHY 5 turns in a row)

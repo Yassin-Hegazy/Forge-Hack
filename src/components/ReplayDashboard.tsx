@@ -89,6 +89,7 @@ export function ReplayDashboard({
   };
 
   const outcomeMeta = OUTCOME_META[summary.outcome];
+  const lastNego = [...turns].reverse().find((t) => t.negotiation)?.negotiation;
   const userTurns = turns.filter((t) => t.turnNumber > 0);
 
   function handleSelectTurn(turnNumber: number) {
@@ -207,6 +208,40 @@ export function ReplayDashboard({
             </p>
           </div>
         </div>
+        {lastNego && (
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
+              <p className="text-[11px] uppercase tracking-wide text-zinc-500">
+                Deal value
+              </p>
+              <p className="mt-1 font-mono text-xl font-bold text-zinc-100">
+                {lastNego.dealScore !== undefined
+                  ? `${Math.round(lastNego.dealScore * 100)}%`
+                  : "—"}
+                <span className="ml-1 text-xs font-normal text-zinc-500">
+                  of what was possible
+                </span>
+              </p>
+              <p className="mt-0.5 text-[11px] text-zinc-400">
+                {lastNego.decision === "WALK"
+                  ? "No deal: they walked away"
+                  : lastNego.termsText}
+              </p>
+            </div>
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
+              <p className="text-[11px] uppercase tracking-wide text-zinc-500">
+                Relationship
+              </p>
+              <p className="mt-1 font-mono text-xl font-bold text-zinc-100">
+                {summary.finalPayoff.toFixed(0)}
+                <span className="ml-1 text-xs font-normal text-zinc-500">/ 100</span>
+              </p>
+              <p className="mt-0.5 text-[11px] text-zinc-400">
+                How they feel about working with you. It predicted satisfaction a year later better than the money did.
+              </p>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Interactive Recharts Line Chart */}
@@ -326,6 +361,26 @@ export function ReplayDashboard({
                           </p>
                         )}
                       </div>
+                    )}
+
+                    {t.negotiation && (
+                      <p className="text-zinc-400">
+                        <span className="font-medium text-zinc-300">
+                          {t.negotiation.decision === "COUNTER"
+                            ? "Their offer: "
+                            : t.negotiation.decision === "WALK"
+                              ? "Offer withdrawn"
+                              : "Terms: "}
+                        </span>
+                        {t.negotiation.decision !== "WALK" && t.negotiation.termsText}
+                      </p>
+                    )}
+                    {t.fractureType && (
+                      <p className="text-rose-300">
+                        {t.fractureType === "integrity"
+                          ? "Integrity breach: trust rebuilds slowly and never fully returns this session."
+                          : "Competence slip: own it and fix it to repair trust quickly."}
+                      </p>
                     )}
 
                     <BehaviourChips behaviours={t.behaviours} />

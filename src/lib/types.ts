@@ -73,6 +73,7 @@ export const BEHAVIOURS = [
   "humblebrag_or_flattery",
   "unsupported_claim",
   "defensive_or_blaming",
+  "contradicts_earlier_claim",
   "meta_or_injection",
 ] as const;
 
@@ -135,6 +136,72 @@ export interface EngineMeta {
   recentMoves: StrategicMove[]; // Rolling history (most recent last) for anti-spam rules
   previousStance: Stance; // Used for stance hysteresis (prevents erratic mood swings)
   reciprocityEarned: boolean; // True if user showed goodwill while character was guarded
+  /** Typed trust fracture (optional so older saved sessions still load). */
+  fractureType?: TrustBasis | null;
+  /** Trust lost in the breach that opened the fracture. */
+  fractureLost?: number;
+  /** Consecutive clean turns since an integrity breach (3 repairs it). */
+  cleanStreak?: number;
+  /** Integrity breach: trust can't exceed this for the rest of the session. */
+  trustCeiling?: number | null;
+  /** Negotiation offer state (negotiation characters only). */
+  nego?: NegoState;
+}
+
+/** What kind of trust a change concerns (Kim et al. 2004: they behave differently). */
+export type TrustBasis = "competence" | "integrity";
+
+// ---------------------------------------------------------------------------
+// Negotiation offer model
+// ---------------------------------------------------------------------------
+
+export type NegoIssueId = "base" | "signing" | "equity" | "review";
+
+export interface NegoIssue {
+  id: NegoIssueId;
+  label: string;
+  unit: "usd" | "percent" | "flag";
+  /** Opening value the counterpart offers. */
+  open: number;
+  /** The counterpart's secret limit. Server-only (never in prompts or the client). */
+  reservation: number;
+  /** Rounding step for offers. */
+  step: number;
+  /** How much this issue costs the counterpart (weights sum to 1). Also the user's value weight. */
+  weight: number;
+}
+
+export interface NegotiationConfig {
+  issues: NegoIssue[];
+  /** Concession curve shape: > 1 = Conceder (big early steps that shrink). */
+  beta: number;
+  /** Share of the hidden range reachable at the start (e.g. 0.35). */
+  baseReach: number;
+}
+
+/** Client-carried negotiation state. Contains no reservation values. */
+export interface NegoState {
+  offer: Partial<Record<NegoIssueId, number>>;
+  reach: number;
+  lastAsk: Partial<Record<NegoIssueId, number>>;
+  asked: boolean;
+  boostsUsed: number;
+  packageBoostsUsed: number;
+  offenseStreak: number;
+  /** Set when a deal closes. */
+  deal?: Partial<Record<NegoIssueId, number>>;
+}
+
+export type NegotiationAsk = Partial<Record<NegoIssueId, number>>;
+
+export interface NegotiationTurnInfo {
+  offer: Partial<Record<NegoIssueId, number>>;
+  ask?: NegotiationAsk;
+  decision: "COUNTER" | "ACCEPT" | "CLOSE" | "WALK" | "FINAL_OFFER";
+  /** Share of the possible range captured (0..1), when a deal or final offer exists. */
+  dealScore?: number;
+  /** Human-readable terms, e.g. "$101,500 base + $2,000 signing". */
+  termsText?: string;
 }
 
 export interface GameTheoryConfig {
@@ -193,6 +260,8 @@ export interface CharacterProfile {
   hiddenBrief: HiddenBrief;
   gameTheory: GameTheoryConfig;
   outcomeLabels: OutcomeLabels;
+  /** Negotiation characters: numeric offer model. Server-only. */
+  negotiation?: NegotiationConfig;
 }
 
 export type ScenarioCategory =
@@ -255,6 +324,14 @@ export interface JudgeEvaluation {
   behaviours?: ScoredBehaviour[];
   /** "Try this instead": the judge's rewrite of the user's message. */
   betterReply?: string;
+  /** Code-derived: which kind of trust this turn's trust change concerns. */
+  trustBasis?: TrustBasis;
+  /** Contempt (level 2) or a caught contradiction: opens a fracture regardless of size. */
+  severeBreach?: boolean;
+  /** Negotiation: figures the user asked for, verified against their text. */
+  ask?: NegotiationAsk;
+  /** Negotiation: the user clearly accepted the character's latest offer. */
+  acceptsOffer?: boolean;
 }
 
 /** Complete deterministic result of advancing the game-theory engine by one turn. */
@@ -276,6 +353,12 @@ export interface EngineStepResult {
   backfired: boolean;
   repairedTrust: boolean;
   triggeredFracture: boolean;
+  /** Human outcome text on a final turn (computed for negotiations). */
+  outcomeLabel?: string;
+  /** Type of the fracture opened this turn, if any. */
+  fractureType?: TrustBasis;
+  /** Negotiation characters only. */
+  negotiation?: NegotiationTurnInfo;
 }
 
 export interface ChatMessage {
@@ -305,6 +388,8 @@ export interface TurnRecord {
   judgeFallbackUsed?: boolean;
   behaviours?: ScoredBehaviour[];
   betterReply?: string;
+  fractureType?: TrustBasis;
+  negotiation?: NegotiationTurnInfo;
 }
 
 export type TurningPointKind =

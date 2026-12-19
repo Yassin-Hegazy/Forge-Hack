@@ -39,11 +39,24 @@ POST /api/turn (Next.js App Router — stateless, keys strictly server-side)
   ├─ 2. DETERMINISTIC ENGINE (Pure TypeScript — src/lib/engine/gameTheory.ts)
   │      7-step state transition (zero LLM involvement):
   │        • Character tactic sensitivities & context rules (e.g. PRESSURE backfires without trust)
-  │        • Anti-spam repetition decay; trust fractures repaired by deeds, not words; reciprocity
+  │        • Anti-spam repetition decay; reciprocity
+  │        • Trust typing: integrity breaches (contempt, blame, caught contradictions, gaming
+  │          the score, unjustified ultimatums) cost ~2x and need 3 clean turns to repair, then
+  │          trust stays capped for the session; competence slips cost less and are repaired at
+  │          once by owning it + a fix (Kim et al. 2004; Schweitzer et al. 2006)
   │        • Credibility gate (interest can't grow without trust) & low-patience friction
   │        • Trust asymmetry (losses weigh more), betrayal penalty & diminishing returns
   │        • Time budget: per-turn patience cost (waived on momentum, 2x on stalling)
   │        • Willingness index W = T^wT · P^wP · I^wI (weighted geometric mean) vs. a walk-away threshold
+  │
+  ├─ 2b. NEGOTIATION OFFER MODEL (src/lib/engine/negotiation.ts) — negotiation characters only
+  │      Code owns every number; the secret limits never reach the browser or the character.
+  │        • The judge extracts your ask; code keeps it only if the figure is really in your text
+  │        • A hidden "reach" (share of the range they'll consider) grows with your first ask,
+  │          fresh justifications, packages and a good relationship; extreme asks are an offense
+  │        • Faratin "Conceder" curve: big early steps that shrink; never retracts, never above your ask
+  │        • Accepts when your ask is no worse for them than their next counter (AC_next)
+  │        • End screen: deal value (share of the possible range) + relationship score
   │        • Deterministic outcome (STRONG_WIN / WIN / PARTIAL / LOSS) + stance (with
   │          hysteresis) + tactical counter-move (PROBE, HOLD_FIRM, SMALL_CONCESSION...)
   │

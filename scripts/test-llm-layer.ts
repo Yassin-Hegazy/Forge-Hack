@@ -7,8 +7,9 @@
 import { strict as assert } from "node:assert";
 import { getCharacterProfile } from "../src/data/scenarios";
 import { createInitialEngineState, stepEngine } from "../src/lib/engine/gameTheory";
-import { buildEvaluation, buildJudgeMessages, parseJudgeOutput } from "../src/lib/llm/judge";
-import { deriveMove, scoreChecklist } from "../src/lib/engine/behaviours";
+import { buildEvaluation, buildJudgeMessages, parseJudgeOutput, verifyAsk } from "../src/lib/llm/judge";
+import { deriveMove, deriveTrustBasis, scoreChecklist } from "../src/lib/engine/behaviours";
+import { initNego, stepWithNegotiation } from "../src/lib/engine/negotiation";
 import { buildCharacterMessages, checkCharacterReply } from "../src/lib/llm/character";
 import { extractFigures, redactFigures, scrubDisallowedFigures } from "../src/lib/llm/figures";
 import { POST } from "../src/app/api/turn/route";
@@ -164,19 +165,45 @@ async function main() {
   assert.equal(checkCharacterReply("Great, you're hired!", ctx).length, 1);
   console.log("✓ Figure redaction, character prompt layout and reply post-check passed");
 
-  // 4e. Engine rules changed by the review
-  const fractured = stepEngine(init.state, init.meta, {
-    reason: "x", move: "DISMISSIVE", deltas: { trust: -12, patience: -6, interest: -4 }, tip: "",
+  // 4e. Trust typing: competence vs integrity
+  const slip = stepEngine(init.state, init.meta, {
+    reason: "x", move: "VAGUE", deltas: { trust: -13, patience: -5, interest: -6 }, tip: "", trustBasis: "competence",
   }, maya.gameTheory);
-  assert.ok(fractured.nextMeta.trustFractureTurns > 0, "Big trust drop opens a fracture");
-  const empathyOnly = stepEngine(fractured.newState, fractured.nextMeta, {
+  assert.equal(slip.fractureType, "competence", "A big competence drop opens a competence fracture");
+  const empathyOnly = stepEngine(slip.newState, slip.nextMeta, {
     reason: "x", move: "EMPATHY", deltas: { trust: 8, patience: 3, interest: 2 }, tip: "",
   }, maya.gameTheory);
   assert.equal(empathyOnly.repairedTrust, false, "Empathy alone must not repair a fracture");
-  const proof = stepEngine(fractured.newState, fractured.nextMeta, {
+  const ownAndFix = stepEngine(slip.newState, slip.nextMeta, {
+    reason: "x", move: "CONCESSION", deltas: { trust: 4, patience: 1, interest: 1 }, tip: "",
+  }, maya.gameTheory);
+  assert.equal(ownAndFix.repairedTrust, true, "Owning it + a fix repairs a competence fracture");
+
+  const breach = stepEngine(init.state, init.meta, {
+    reason: "x", move: "DISMISSIVE", deltas: { trust: -12, patience: -6, interest: -4 }, tip: "", trustBasis: "integrity", severeBreach: true,
+  }, maya.gameTheory);
+  assert.equal(breach.fractureType, "integrity");
+  assert.ok((breach.nextMeta.trustCeiling ?? 100) < 100, "Integrity breach sets a session trust cap");
+  assert.ok(breach.effectiveDeltas.trust < slip.effectiveDeltas.trust, "Integrity losses hit harder than competence losses");
+  const proofAfterBreach = stepEngine(breach.newState, breach.nextMeta, {
     reason: "x", move: "EVIDENCE", deltas: { trust: 8, patience: 1, interest: 6 }, tip: "",
   }, maya.gameTheory);
-  assert.equal(proof.repairedTrust, true, "A concrete step repairs a fracture");
+  assert.equal(proofAfterBreach.repairedTrust, false, "One good turn doesn't repair an integrity breach");
+  let m = breach.nextMeta, st = breach.newState, repaired = false;
+  for (let i = 0; i < 3; i++) {
+    const r = stepEngine(st, m, { reason: "x", move: "EVIDENCE", deltas: { trust: 6, patience: 2, interest: 4 }, tip: "" }, maya.gameTheory);
+    m = r.nextMeta; st = r.newState; repaired = repaired || r.repairedTrust;
+  }
+  assert.ok(repaired, "Three clean turns in a row repair an integrity breach");
+  assert.ok(m.trustCeiling !== null && m.trustCeiling !== undefined, "...but the cap stays for the session");
+  const doubleDown = stepEngine(breach.newState, breach.nextMeta, {
+    reason: "x", move: "DISMISSIVE", deltas: { trust: -3, patience: -2, interest: 0 }, tip: "", trustBasis: "integrity",
+  }, maya.gameTheory);
+  assert.ok(doubleDown.ruleTrace.some((r) => r.includes("Doubled down")), "Doubling down costs at least -15 trust");
+  assert.equal(deriveTrustBasis({ dismissive_or_contempt: 1 }), "integrity");
+  assert.equal(deriveTrustBasis({ vague_or_evasive: 1 }), "competence");
+  assert.equal(deriveTrustBasis({ pressure_or_ultimatum: 1, pressure_is_legitimate: 1 }), "competence");
+  console.log("✓ Trust typing: competence repair, integrity streak + cap, doubling down passed");
 
   const omar = getCharacterProfile("hard-conversation", "omar-farouk")!.character;
   const omarInit = createInitialEngineState(omar.gameTheory);
@@ -194,7 +221,51 @@ async function main() {
     reason: "x", move: "PRESSURE", deltas: { trust: 0, patience: 0, interest: 0 }, tip: "",
   }, maya.gameTheory);
   assert.ok(pressureClose.newState.trust < 70, "Even a well-timed PRESSURE costs some trust");
-  console.log("✓ Deed-based repair, negotiation-only early-concession penalty and PRESSURE trust cost passed");
+  console.log("✓ Negotiation-only early-concession penalty and PRESSURE trust cost passed");
+
+  // 4f. Negotiation offer model
+  const nego = maya.negotiation!;
+  const negoMeta = { ...init.meta, nego: initNego(nego) };
+  const evalWith = (ask?: Record<string, number>, extra: Partial<typeof valid> = {}) => ({
+    reason: "x", tip: "", move: "EVIDENCE" as const, deltas: { trust: 6, patience: 1, interest: 5 },
+    behaviours: [{ id: "justifies_position" as const, label: "", level: 1 as const, polarity: "positive" as const, credited: true }],
+    ...(ask ? { ask } : {}), ...extra,
+  });
+
+  // Offers rise, never retract, never exceed the secret limit, never exceed the ask.
+  let ns = init.state, nm = negoMeta as typeof negoMeta, lastBase = 92000;
+  for (let i = 0; i < 6; i++) {
+    const r = stepWithNegotiation(ns, nm, evalWith({ base: 104000 }), maya.gameTheory, maya.outcomeLabels, nego);
+    const base = r.negotiation!.offer.base!;
+    assert.ok(base >= lastBase, "Offers never retract");
+    assert.ok(base <= 105000 && base <= 104000, "Offers never exceed the limit or the ask");
+    assert.ok(!r.directive.includes("105"), "The limit never reaches the character directive");
+    lastBase = base; ns = r.newState; nm = r.nextMeta as typeof negoMeta;
+    if (r.outcome !== "ONGOING") break;
+  }
+
+  // Asking for too little is accepted at once (and flagged).
+  const lowball = stepWithNegotiation(init.state, negoMeta, evalWith({ base: 93000 }), maya.gameTheory, maya.outcomeLabels, nego);
+  assert.equal(lowball.negotiation!.decision, "ACCEPT");
+  assert.ok(lowball.outcomeLabel?.includes("left room on the table"));
+
+  // Two extreme asks in a row: they walk.
+  const x1 = stepWithNegotiation(init.state, negoMeta, evalWith({ base: 140000 }), maya.gameTheory, maya.outcomeLabels, nego);
+  assert.ok(x1.ruleTrace.some((r) => r.includes("Extreme ask")));
+  const x2 = stepWithNegotiation(x1.newState, x1.nextMeta, evalWith({ base: 140000 }), maya.gameTheory, maya.outcomeLabels, nego);
+  assert.equal(x2.outcome, "LOSS");
+
+  // Accepting their last offer closes the deal at that offer.
+  const c1 = stepWithNegotiation(init.state, negoMeta, evalWith({ base: 104000 }), maya.gameTheory, maya.outcomeLabels, nego);
+  const c2 = stepWithNegotiation(c1.newState, c1.nextMeta, evalWith(undefined, { acceptsOffer: true }), maya.gameTheory, maya.outcomeLabels, nego);
+  assert.equal(c2.negotiation!.decision, "ACCEPT");
+  assert.equal(c2.negotiation!.offer.base, c1.negotiation!.offer.base);
+
+  // A hallucinated figure is dropped; a real one is kept.
+  assert.equal(verifyAsk({ base: 110000 }, "I'd like $103k please", nego.issues), undefined);
+  assert.deepEqual(verifyAsk({ base: 103000 }, "I'd like $103k please", nego.issues), { base: 103000 });
+  assert.deepEqual(verifyAsk({ base: 103000 }, "could we do 103 instead?", nego.issues), { base: 103000 });
+  console.log("✓ Negotiation: monotone offers within limits, AC_next accept, lowball, walk-out, accept-offer, verified asks passed");
 
   // 5. Full end-to-end /api/turn test in mock mode (zero API keys)
   process.env.LLM_PROVIDER = "mock";

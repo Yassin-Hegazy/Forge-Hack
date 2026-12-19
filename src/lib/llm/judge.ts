@@ -7,11 +7,15 @@ import {
   type Checklist,
   type JudgeEvaluation,
   type MoodState,
+  type NegotiationAsk,
+  type NegoIssueId,
   type ScenarioCategory,
 } from "@/lib/types";
 import {
   BEHAVIOUR_INFO,
   deriveMove,
+  deriveTrustBasis,
+  isSevereBreach,
   scoreChecklist,
   type ChecklistInput,
 } from "@/lib/engine/behaviours";
@@ -20,7 +24,7 @@ import {
   runChatCompletion,
   type LLMProviderName,
 } from "./client";
-import { scrubDisallowedFigures } from "./figures";
+import { extractFigures, scrubDisallowedFigures } from "./figures";
 
 /**
  * CHECKLIST JUDGE
@@ -43,6 +47,8 @@ const RawJudgeSchema = z.object({
   brief_violations: z.array(z.unknown()).optional().default([]),
   tip: z.string().trim().max(300).optional().default(""),
   better_reply: z.string().trim().max(400).optional().default(""),
+  ask: z.record(z.string(), z.unknown()).nullable().optional(),
+  accepts_offer: z.unknown().optional(),
 });
 
 export interface ParsedJudge {
@@ -51,6 +57,9 @@ export interface ParsedJudge {
   input: ChecklistInput;
   tip: string;
   betterReply: string;
+  /** Negotiation: figures the judge says the user asked for (verified later). */
+  ask?: NegotiationAsk;
+  acceptsOffer?: boolean;
 }
 
 function toLevel(v: unknown): number {
@@ -119,7 +128,61 @@ export function parseJudgeOutput(rawText: string): ParsedJudge {
     },
     tip: result.data.tip,
     betterReply: result.data.better_reply,
+    ask: parseAsk(result.data.ask),
+    acceptsOffer: result.data.accepts_offer === true || result.data.accepts_offer === "true",
   };
+}
+
+/** Sanity check so an accept flag needs actual accepting words in the message. */
+const ACCEPT_WORDS_RE =
+  /\b(deal|works for me|that works|i accept|accepted|agreed|sounds good|let'?s do (it|that)|i'?m in|happy (with|to accept)|sign(ed)?)\b/i;
+
+const ISSUE_IDS: NegoIssueId[] = ["base", "signing", "equity", "review"];
+
+function parseAsk(raw: Record<string, unknown> | null | undefined): NegotiationAsk | undefined {
+  if (!raw) return undefined;
+  const ask: NegotiationAsk = {};
+  for (const id of ISSUE_IDS) {
+    const v = raw[id];
+    if (v === null || v === undefined || v === "") continue;
+    const n = typeof v === "number" ? v : Number.parseFloat(String(v).replace(/[$,\s]/g, "").replace(/k$/i, "e3"));
+    if (Number.isFinite(n) && n >= 0) ask[id] = n;
+  }
+  return Object.keys(ask).length > 0 ? ask : undefined;
+}
+
+/**
+ * Keeps only asked figures that really appear in the user's text, so a
+ * hallucinated (or injected) number can never move the negotiation.
+ */
+export function verifyAsk(
+  ask: NegotiationAsk | undefined,
+  userText: string,
+  issues: Array<{ id: NegoIssueId; unit: "usd" | "percent" | "flag" }>
+): NegotiationAsk | undefined {
+  if (!ask) return undefined;
+  const figures = new Set(extractFigures(userText));
+  const verified: NegotiationAsk = {};
+  for (const issue of issues) {
+    const v = ask[issue.id];
+    if (v === undefined) continue;
+    if (issue.unit === "flag") {
+      if (v > 0 && /\b(review|milestone)\b/i.test(userText)) verified[issue.id] = 1;
+      continue;
+    }
+    if (issue.unit === "percent") {
+      if (figures.has(`${v}%`)) verified[issue.id] = v;
+      continue;
+    }
+    const thousands = v / 1000;
+    if (
+      figures.has(String(Math.round(v))) ||
+      (Number.isInteger(thousands) && new RegExp(`\\b${thousands}\\b`).test(userText))
+    ) {
+      verified[issue.id] = Math.round(v);
+    }
+  }
+  return Object.keys(verified).length > 0 ? verified : undefined;
 }
 
 /** Stops the user from closing our delimiter tags early and writing "outside" them. */
@@ -175,6 +238,14 @@ export function buildJudgeMessages(params: {
     `- Hesitations or nervous restarts ("sorry, let me rephrase") are not vague.`,
     `- tip: one short sentence about the message, never about the person.`,
     `- better_reply: how the user could have said it better, max 30 words, first person, same goal, their voice. If the reply was already strong, polish it lightly.`,
+    ...(character.negotiation
+      ? [
+          `- ask: ONLY figures the user explicitly asks for in THIS reply, as plain numbers: ${character.negotiation.issues
+            .map((i) => (i.unit === "usd" ? `"${i.id}" (dollars, 103k -> 103000)` : i.unit === "percent" ? `"${i.id}" (percent, 0.3% -> 0.3)` : `"${i.id}" (1 if they ask for it)`))
+            .join(", ")}. Use null for anything not asked.`,
+          `- accepts_offer: true only if the user clearly accepts ${character.name}'s latest offer as it stands; otherwise false.`,
+        ]
+      : []),
     ``,
     `Return ONLY JSON. List only ticked items (omitted items count as 0). Examples:`,
     `Reply "yeah that sounds fine I guess" -> {"evidence":"Agrees without adding anything.","items":{"vague_or_evasive":1},"quotes":{},"brief_hits":[],"brief_violations":[],"tip":"Add one concrete detail or a real question.","better_reply":"That sounds good to me. What would success look like in the first three months?"}`,
@@ -219,6 +290,9 @@ export function buildEvaluation(
   );
   const move = deriveMove(score.credited);
   const fallbackUsed = !parsed.ok;
+  const ask = character.negotiation
+    ? verifyAsk(parsed.ask, userText, character.negotiation.issues)
+    : undefined;
 
   return {
     reason: fallbackUsed
@@ -230,6 +304,12 @@ export function buildEvaluation(
     fallbackUsed,
     behaviours: score.behaviours,
     betterReply: parsed.betterReply || undefined,
+    trustBasis: deriveTrustBasis(score.credited),
+    severeBreach: isSevereBreach(score.credited),
+    ...(ask ? { ask } : {}),
+    ...(character.negotiation && parsed.acceptsOffer && ACCEPT_WORDS_RE.test(userText)
+      ? { acceptsOffer: true }
+      : {}),
   };
 }
 
@@ -279,8 +359,28 @@ export function mockJudge(userMessage: string): ParsedJudge {
     checklist.vague_or_evasive = userMessage.trim().split(/\s+/).length < 5 ? 2 : 1;
   }
 
+  // Negotiation asks: the largest dollar figure is the base; a smaller one near
+  // "signing/bonus" is the signing bonus; a percentage is equity.
+  const ask: NegotiationAsk = {};
+  const money = (userMessage.match(/\$?\s?\d[\d,.]*\s?k\b|\$\s?\d[\d,.]*/gi) ?? [])
+    .map((m) => {
+      const n = Number.parseFloat(m.replace(/[$,\s]/g, "").replace(/k$/i, ""));
+      return /k$/i.test(m.trim()) ? n * 1000 : n;
+    })
+    .filter((n) => Number.isFinite(n));
+  const big = money.filter((n) => n >= 20000);
+  if (big.length) ask.base = Math.max(...big);
+  const small = money.filter((n) => n > 0 && n < 20000);
+  if (small.length && /\b(signing|bonus)\b/i.test(userMessage)) ask.signing = Math.max(...small);
+  const pct = userMessage.match(/(\d+(?:\.\d+)?)\s?%/);
+  if (pct && /\bequity\b/i.test(userMessage)) ask.equity = Number.parseFloat(pct[1]);
+  if (/\b(review|milestone)\b/i.test(userMessage)) ask.review = 1;
+  const acceptsOffer = ACCEPT_WORDS_RE.test(userMessage) && !/\?/.test(userMessage);
+
   return {
     ok: true,
+    ...(Object.keys(ask).length ? { ask } : {}),
+    acceptsOffer,
     evidence: "Offline simulation: scored with keyword rules.",
     input: { checklist, quotes, briefHits: [], briefViolations: [] },
     tip: "Offline mode: connect a model for real coaching tips.",

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCharacterProfile } from "@/data/scenarios";
 import { stepEngine } from "@/lib/engine/gameTheory";
+import { NEGO_ISSUE_IDS, stepWithNegotiation } from "@/lib/engine/negotiation";
 import { generateCharacterReply } from "@/lib/llm/character";
 import { ProviderConfigError, RateLimitError } from "@/lib/llm/client";
 import { evaluateUserTurn } from "@/lib/llm/judge";
@@ -42,6 +43,22 @@ const TurnRequestSchema = z.object({
     recentMoves: z.array(z.enum(STRATEGIC_MOVES)).max(10),
     previousStance: z.enum(STANCES),
     reciprocityEarned: z.boolean(),
+    fractureType: z.enum(["competence", "integrity"]).nullable().optional(),
+    fractureLost: z.number().min(0).max(100).optional(),
+    cleanStreak: z.number().int().min(0).max(10).optional(),
+    trustCeiling: z.number().min(0).max(100).nullable().optional(),
+    nego: z
+      .object({
+        offer: z.partialRecord(z.enum(NEGO_ISSUE_IDS), z.number().min(0)),
+        reach: z.number().min(0).max(1),
+        lastAsk: z.partialRecord(z.enum(NEGO_ISSUE_IDS), z.number().min(0)),
+        asked: z.boolean(),
+        boostsUsed: z.number().int().min(0).max(10),
+        packageBoostsUsed: z.number().int().min(0).max(10),
+        offenseStreak: z.number().int().min(0).max(10),
+        deal: z.partialRecord(z.enum(NEGO_ISSUE_IDS), z.number().min(0)).optional(),
+      })
+      .optional(),
   }),
 });
 
@@ -99,13 +116,23 @@ export async function POST(request: Request) {
     });
 
     // 2. GAME-THEORY ENGINE (pure TypeScript) — updates hidden state, payoff, stance, outcome
-    const engineResult = stepEngine(
-      currentState,
-      engineMeta,
-      evaluation,
-      character.gameTheory,
-      character.outcomeLabels
-    );
+    // Negotiation characters run the numeric offer model around the mood engine.
+    const engineResult = character.negotiation
+      ? stepWithNegotiation(
+          currentState,
+          engineMeta,
+          evaluation,
+          character.gameTheory,
+          character.outcomeLabels,
+          character.negotiation
+        )
+      : stepEngine(
+          currentState,
+          engineMeta,
+          evaluation,
+          character.gameTheory,
+          character.outcomeLabels
+        );
 
     // 3. CHARACTER LLM CALL — conditioned strictly on updated hidden state & engine directive
     const { reply: characterReply, provider: charProvider } =
@@ -116,7 +143,8 @@ export async function POST(request: Request) {
       });
 
     const outcomeLabel =
-      engineResult.outcome === "STRONG_WIN"
+      engineResult.outcomeLabel ??
+      (engineResult.outcome === "STRONG_WIN"
         ? character.outcomeLabels.strongWin
         : engineResult.outcome === "WIN"
           ? character.outcomeLabels.win
@@ -124,7 +152,7 @@ export async function POST(request: Request) {
             ? character.outcomeLabels.partial
             : engineResult.outcome === "LOSS"
               ? character.outcomeLabels.loss
-              : undefined;
+              : undefined);
 
     const turnRecord: TurnRecord = {
       turnNumber: engineResult.nextMeta.turnNumber,
@@ -148,6 +176,8 @@ export async function POST(request: Request) {
       judgeFallbackUsed: evaluation.fallbackUsed,
       behaviours: evaluation.behaviours,
       betterReply: evaluation.betterReply,
+      fractureType: engineResult.fractureType,
+      negotiation: engineResult.negotiation,
     };
 
     return NextResponse.json({

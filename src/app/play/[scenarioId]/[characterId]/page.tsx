@@ -5,6 +5,7 @@ import {
   toPublicScenario,
 } from "@/data/scenarios";
 import { createInitialEngineState } from "@/lib/engine/gameTheory";
+import { initNego } from "@/lib/engine/negotiation";
 import { getConfiguredProviderName } from "@/lib/llm/client";
 import { PlaySessionClient } from "@/components/PlaySessionClient";
 
@@ -28,6 +29,10 @@ export default async function PlayPage({ params }: PlayPageProps) {
   const publicScenario = toPublicScenario(lookup.scenario);
   const publicCharacter = toPublicCharacter(lookup.character);
   const initialSnapshot = createInitialEngineState(lookup.character.gameTheory);
+  // Negotiation: opening offer state (contains no secret limits).
+  if (lookup.character.negotiation) {
+    initialSnapshot.meta.nego = initNego(lookup.character.negotiation);
+  }
   const providerBadge = getConfiguredProviderName();
 
   return (

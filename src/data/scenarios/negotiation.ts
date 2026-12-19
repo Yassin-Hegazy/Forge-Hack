@@ -62,6 +62,14 @@ export const negotiationScenario: Scenario = {
         graceTurnsBeforeBatnaExit: 2,
         maxTurns: 8,
       },
+      negotiation: {
+        issues: [
+          { id: "base", label: "base", unit: "usd", open: 92000, reservation: 105000, step: 500, weight: 0.8 },
+          { id: "signing", label: "signing bonus", unit: "usd", open: 0, reservation: 5000, step: 500, weight: 0.2 },
+        ],
+        beta: 1.6,
+        baseReach: 0.35,
+      },
       outcomeLabels: {
         strongWin: "Upgraded Offer: $105k Base + $5k Signing Bonus",
         win: "Improved Offer: $100k Base",
@@ -117,6 +125,17 @@ export const negotiationScenario: Scenario = {
         minTurnsBeforeWin: 3,
         graceTurnsBeforeBatnaExit: 2,
         maxTurns: 8,
+      },
+      negotiation: {
+        issues: [
+          { id: "base", label: "base", unit: "usd", open: 78000, reservation: 86000, step: 500, weight: 0.7 },
+          { id: "equity", label: "equity", unit: "percent", open: 0.15, reservation: 0.3, step: 0.05, weight: 0.2 },
+          { id: "review", label: "6-month milestone review", unit: "flag", open: 0, reservation: 1, step: 1, weight: 0.1 },
+        ],
+        // Bootstrapped founder protects cash: closer to linear, so smaller early
+        // steps than Maya (beta > 1 = bigger early steps that shrink).
+        beta: 1.2,
+        baseReach: 0.35,
       },
       outcomeLabels: {
         strongWin: "Founder Package: $86k Base + 0.30% Equity + 6-Mo Review",

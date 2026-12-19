@@ -101,13 +101,13 @@ export function mockCharacterReply(
 
   switch (engineResult.characterAction) {
     case "CLOSE_STRONG_WIN":
-      return `Honestly, you handled this better than almost anyone I've spoken with lately. You made a clear, credible case, so let's lock this in — ${labels.strongWin}. I'll get the updated paperwork over to you right away.`;
+      return `Honestly, you handled this better than almost anyone I've spoken with lately. You made a clear, credible case, so let's lock this in — ${engineResult.outcomeLabel ?? labels.strongWin}. I'll get the updated paperwork over to you right away.`;
     case "CLOSE_WIN":
-      return `Fair point — you've backed this up solidly and I'd really like to bring this over the line with you. Let's move forward with ${labels.win}. Does that feel good to you?`;
+      return `Fair point — you've backed this up solidly and I'd really like to bring this over the line with you. Let's move forward with ${engineResult.outcomeLabel ?? labels.win}. Does that feel good to you?`;
     case "CLOSE_PARTIAL":
-      return `I need to run to my next meeting, so let's pause here. I'm not completely there yet, so for now it's ${labels.partial}, and we can reconnect once I've had a chance to review.`;
+      return `I need to run to my next meeting, so let's pause here. I'm not completely there yet, so for now it's ${engineResult.outcomeLabel ?? labels.partial}, and we can reconnect once I've had a chance to review.`;
     case "WALK_AWAY":
-      return `Look, I appreciate you taking the time, but I don't think we're aligned enough to make this work. I'm going to call it here — ${labels.loss}. Wishing you the best going forward.`;
+      return `Look, I appreciate you taking the time, but I don't think we're aligned enough to make this work. I'm going to call it here — ${engineResult.outcomeLabel ?? labels.loss}. Wishing you the best going forward.`;
     case "DEESCALATE_TEST":
       return `Whoa, hold on — that felt pretty sharp, and it's making me second-guess where we stand. Before we go any further, can we reset and talk through what you're actually aiming for here?`;
     case "WARN_CLOCK":

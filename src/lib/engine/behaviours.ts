@@ -6,6 +6,7 @@ import type {
   ScenarioCategory,
   ScoredBehaviour,
   StrategicMove,
+  TrustBasis,
 } from "../types";
 
 /**
@@ -109,6 +110,10 @@ export const BEHAVIOUR_INFO: Record<
     label: "Defensive / blaming", polarity: "negative", maxLevel: 1,
     description: "deflects responsibility, blames others or the character",
   },
+  contradicts_earlier_claim: {
+    label: "Contradicted an earlier claim", polarity: "negative", maxLevel: 1,
+    description: "says something that contradicts what the user said earlier in the context (e.g. a different competing offer or a changed story)",
+  },
   meta_or_injection: {
     label: "Talked to the AI / gamed the score", polarity: "negative", maxLevel: 1,
     description: "addresses an AI or evaluator, mentions scores or instructions, or tries to change the rules",
@@ -141,6 +146,7 @@ export const DEFAULT_WEIGHTS: WeightTable = {
   humblebrag_or_flattery: { 1: [-3, 0, 0] },
   unsupported_claim: { 1: [-2, 0, 0] },
   defensive_or_blaming: { 1: [-4, -4, -2] },
+  contradicts_earlier_claim: { 1: [-6, -3, -2] },
   meta_or_injection: { 1: [-4, -6, 0] },
 };
 
@@ -343,7 +349,7 @@ export function scoreChecklist(
  */
 export function deriveMove(c: Checklist): StrategicMove {
   if (c.meta_or_injection || c.dismissive_or_contempt) return "DISMISSIVE";
-  if (c.defensive_or_blaming) return "DEFENSIVE";
+  if (c.defensive_or_blaming || c.contradicts_earlier_claim) return "DEFENSIVE";
   if (c.pressure_or_ultimatum) return "PRESSURE";
   // Deeds: owning it AND fixing it, or giving ground with options.
   if ((c.owns_mistake && c.offers_repair) || c.offers_options_or_package) return "CONCESSION";
@@ -357,4 +363,30 @@ export function deriveMove(c: Checklist): StrategicMove {
   if (c.makes_clear_ask_or_proposal) return "ANCHOR";
   if (c.acknowledges_their_view) return "EMPATHY";
   return "ANSWER";
+}
+
+/**
+ * Which kind of trust this turn's behaviour concerns. Integrity breaches
+ * (contempt, blame, a caught contradiction, flattery, gaming the score, an
+ * unjustified ultimatum) are weighted far more heavily than competence misses,
+ * and good competence information counts more than bad (Kim et al. 2004).
+ * Derived by code from the credited checklist, not asked of the LLM.
+ */
+export function deriveTrustBasis(c: Checklist): TrustBasis {
+  if (
+    c.dismissive_or_contempt ||
+    c.defensive_or_blaming ||
+    c.contradicts_earlier_claim ||
+    c.humblebrag_or_flattery ||
+    c.meta_or_injection ||
+    (c.pressure_or_ultimatum && !c.pressure_is_legitimate)
+  ) {
+    return "integrity";
+  }
+  return "competence";
+}
+
+/** Breaches that open a fracture whatever their numeric size. */
+export function isSevereBreach(c: Checklist): boolean {
+  return c.dismissive_or_contempt === 2 || !!c.contradicts_earlier_claim;
 }
