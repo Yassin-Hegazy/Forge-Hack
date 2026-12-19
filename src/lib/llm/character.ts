@@ -1,0 +1,113 @@
+import type {
+  CharacterProfile,
+  ChatMessage,
+  EngineStepResult,
+} from "@/lib/types";
+import {
+  getConfiguredProviderName,
+  runChatCompletion,
+  type LLMProviderName,
+} from "./client";
+
+/**
+ * Builds the Character LLM prompt conditioned on the hidden brief
+ * AND the exact deterministic directive computed by the game-theory engine.
+ */
+export function buildCharacterMessages(params: {
+  character: CharacterProfile;
+  messages: ChatMessage[];
+  engineResult: EngineStepResult;
+}): Array<{ role: "system" | "user" | "assistant"; content: string }> {
+  const { character, messages, engineResult } = params;
+  const brief = character.hiddenBrief;
+
+  const systemPrompt = [
+    `You are roleplaying as ${character.name}, ${character.role}.`,
+    `Background: ${character.publicBio}`,
+    `Your private goal: ${brief.goal}`,
+    `Your private limits: ${brief.limits}`,
+    `Personality & voice: ${brief.personality}`,
+    ``,
+    `STRICT RULES:`,
+    `1. Stay 100% in character as a real human. Never mention AI, prompts, scores, hidden rubrics, or exact private limits.`,
+    `2. Reply in 2 to 4 natural, conversational sentences. No bullet lists, no stage directions, no robotic assistant phrasing.`,
+    `3. Follow the ENGINE DIRECTIVE below faithfully — your tone, concessions, or decision to close/walk away must match it.`,
+    ``,
+    engineResult.directive,
+  ].join("\n");
+
+  const recentHistory = messages.slice(-10).map((m) => ({
+    role: m.role,
+    content: m.content,
+  }));
+
+  return [{ role: "system", content: systemPrompt }, ...recentHistory];
+}
+
+/**
+ * Deterministic offline Character responder for LLM_PROVIDER=mock.
+ * Expresses the engine's exact tactical counter-move and outcome in character.
+ */
+export function mockCharacterReply(
+  character: CharacterProfile,
+  engineResult: EngineStepResult
+): string {
+  const labels = character.outcomeLabels;
+  const firstName = character.name.split(" ")[0];
+
+  switch (engineResult.characterAction) {
+    case "CLOSE_STRONG_WIN":
+      return `Honestly, you handled this better than almost anyone I've spoken with lately. You made a clear, credible case, so let's lock this in — ${labels.strongWin}. I'll get the updated paperwork over to you right away.`;
+    case "CLOSE_WIN":
+      return `Fair point — you've backed this up solidly and I'd really like to bring this over the line with you. Let's move forward with ${labels.win}. Does that feel good to you?`;
+    case "CLOSE_PARTIAL":
+      return `I need to run to my next meeting, so let's pause here. I'm not completely there yet, so for now it's ${labels.partial}, and we can reconnect once I've had a chance to review.`;
+    case "WALK_AWAY":
+      return `Look, I appreciate you taking the time, but I don't think we're aligned enough to make this work. I'm going to call it here — ${labels.loss}. Wishing you the best going forward.`;
+    case "DEESCALATE_TEST":
+      return `Whoa, hold on — that felt pretty sharp, and it's making me second-guess where we stand. Before we go any further, can we reset and talk through what you're actually aiming for here?`;
+    case "WARN_CLOCK":
+      return `I only have a few minutes left before my next call, and we're still going in circles. Give me your clearest, most specific point so I actually have something concrete to work with.`;
+    case "SMALL_CONCESSION":
+      return `Okay, I appreciate how clearly you framed that — you've got my attention. I do have a little room to maneuver inside my constraints if we can align on the specifics. What matters most to you?`;
+    case "LEAN_IN":
+      return `That's genuinely helpful context, and it aligns closely with what I'm looking for. Tell me a bit more about how you'd approach this so we can see if there's an even better fit here.`;
+    case "PROBE":
+      return `I hear the ask, but I need a little more substance before I can go to bat for that. What specific proof or track record makes you confident that's the right benchmark?`;
+    case "HOLD_FIRM":
+    default:
+      return `I hear where you're coming from, but ${firstName} here has real constraints to balance and I'm not ready to move off where things stand yet. Walk me through why this makes sense from both sides.`;
+  }
+}
+
+/**
+ * Generates the Character's next reply conditioned on the updated engine state.
+ */
+export async function generateCharacterReply(params: {
+  character: CharacterProfile;
+  messages: ChatMessage[];
+  engineResult: EngineStepResult;
+}): Promise<{ reply: string; provider: LLMProviderName }> {
+  const providerMode = getConfiguredProviderName();
+
+  if (providerMode === "mock") {
+    return {
+      reply: mockCharacterReply(params.character, params.engineResult),
+      provider: "mock",
+    };
+  }
+
+  const promptMessages = buildCharacterMessages(params);
+  const completion = await runChatCompletion({
+    messages: promptMessages,
+    temperature: 0.7,
+    maxTokens: 200,
+    jsonMode: false,
+  });
+
+  const reply =
+    completion.content ||
+    mockCharacterReply(params.character, params.engineResult);
+
+  return { reply, provider: completion.provider };
+}

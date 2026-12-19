@@ -435,9 +435,10 @@ export function stepEngine(
   // -------------------------------------------------------------------------
   const baseDecay = Math.max(0, config.patienceDecayPerTurn);
   const lowSignalStall =
-    move === "VAGUE" ||
-    (Math.abs(rawDeltas.trust) + Math.abs(rawDeltas.interest) < 4 &&
-      rawDeltas.patience <= 0);
+    !judgeEval.fallbackUsed &&
+    (move === "VAGUE" ||
+      (Math.abs(rawDeltas.trust) + Math.abs(rawDeltas.interest) < 4 &&
+        rawDeltas.patience <= 0));
 
   let timeCost = baseDecay;
   if (lowSignalStall && baseDecay > 0) {

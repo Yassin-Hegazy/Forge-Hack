@@ -1,0 +1,201 @@
+import OpenAI from "openai";
+
+export type LLMProviderName = "groq" | "cerebras" | "mock";
+
+export class RateLimitError extends Error {
+  readonly retryAfterSeconds: number;
+  readonly provider: LLMProviderName;
+
+  constructor(retryAfterSeconds: number, provider: LLMProviderName, message?: string) {
+    super(
+      message ??
+        `Rate limit reached on ${provider}. Please retry in ${retryAfterSeconds}s.`
+    );
+    this.name = "RateLimitError";
+    this.retryAfterSeconds = retryAfterSeconds;
+    this.provider = provider;
+  }
+}
+
+export class ProviderConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ProviderConfigError";
+  }
+}
+
+interface ProviderConfig {
+  name: Exclude<LLMProviderName, "mock">;
+  apiKey: string;
+  baseURL: string;
+  model: string;
+}
+
+const PROVIDER_DEFAULTS: Record<
+  Exclude<LLMProviderName, "mock">,
+  { baseURL: string; defaultModel: string; keyEnv: string; modelEnv: string }
+> = {
+  groq: {
+    baseURL: "https://api.groq.com/openai/v1",
+    defaultModel: "llama-3.3-70b-versatile",
+    keyEnv: "GROQ_API_KEY",
+    modelEnv: "GROQ_MODEL",
+  },
+  cerebras: {
+    baseURL: "https://api.cerebras.ai/v1",
+    defaultModel: "llama-3.3-70b",
+    keyEnv: "CEREBRAS_API_KEY",
+    modelEnv: "CEREBRAS_MODEL",
+  },
+};
+
+function readProviderConfig(
+  name: Exclude<LLMProviderName, "mock">
+): ProviderConfig | null {
+  const def = PROVIDER_DEFAULTS[name];
+  const apiKey = process.env[def.keyEnv]?.trim();
+  if (!apiKey) return null;
+  const model = process.env[def.modelEnv]?.trim() || def.defaultModel;
+  return {
+    name,
+    apiKey,
+    baseURL: def.baseURL,
+    model,
+  };
+}
+
+/**
+ * Resolves the requested primary provider from env vars.
+ * Set LLM_PROVIDER=mock for offline testing with zero API keys.
+ */
+export function getConfiguredProviderName(): LLMProviderName {
+  const raw = process.env.LLM_PROVIDER?.trim().toLowerCase();
+  if (raw === "mock") return "mock";
+  if (raw === "cerebras") return "cerebras";
+  return "groq";
+}
+
+export interface ChatCompletionParams {
+  messages: Array<{ role: "system" | "user" | "assistant"; content: string }>;
+  temperature: number;
+  maxTokens: number;
+  jsonMode?: boolean;
+}
+
+export interface ChatCompletionResult {
+  content: string;
+  provider: Exclude<LLMProviderName, "mock">;
+}
+
+function isRateLimitError(err: unknown): boolean {
+  if (err instanceof OpenAI.RateLimitError) return true;
+  if (
+    typeof err === "object" &&
+    err !== null &&
+    "status" in err &&
+    (err as { status?: number }).status === 429
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function extractRetryAfterSeconds(err: unknown): number {
+  if (typeof err === "object" && err !== null && "headers" in err) {
+    const headers = (err as { headers?: unknown }).headers;
+    let raw: string | null | undefined;
+    if (headers instanceof Headers) {
+      raw = headers.get("retry-after");
+    } else if (typeof headers === "object" && headers !== null) {
+      const rec = headers as Record<string, string | undefined>;
+      raw = rec["retry-after"] ?? rec["Retry-After"];
+    }
+    if (raw) {
+      const parsed = Number.parseFloat(raw);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        return Math.min(60, Math.ceil(parsed));
+      }
+    }
+  }
+  return 15;
+}
+
+async function callSingleProvider(
+  cfg: ProviderConfig,
+  params: ChatCompletionParams
+): Promise<ChatCompletionResult> {
+  const client = new OpenAI({
+    apiKey: cfg.apiKey,
+    baseURL: cfg.baseURL,
+    maxRetries: 0, // Handle 429 cleanly ourselves for fast backup failover & user feedback
+    timeout: 20_000,
+  });
+
+  const completion = await client.chat.completions.create({
+    model: cfg.model,
+    messages: params.messages,
+    temperature: params.temperature,
+    max_tokens: params.maxTokens,
+    ...(params.jsonMode
+      ? { response_format: { type: "json_object" as const } }
+      : {}),
+  });
+
+  const content = completion.choices[0]?.message?.content?.trim() ?? "";
+  return { content, provider: cfg.name };
+}
+
+/**
+ * Executes a chat completion against the configured primary provider (Groq by default),
+ * with automatic failover to the backup provider (Cerebras) on HTTP 429 if configured.
+ */
+export async function runChatCompletion(
+  params: ChatCompletionParams
+): Promise<ChatCompletionResult> {
+  const primaryName = getConfiguredProviderName();
+  if (primaryName === "mock") {
+    throw new ProviderConfigError(
+      "runChatCompletion called while LLM_PROVIDER=mock."
+    );
+  }
+
+  const backupName: Exclude<LLMProviderName, "mock"> =
+    primaryName === "groq" ? "cerebras" : "groq";
+
+  const primaryCfg = readProviderConfig(primaryName);
+  const backupCfg = readProviderConfig(backupName);
+
+  if (!primaryCfg && !backupCfg) {
+    throw new ProviderConfigError(
+      `Missing ${PROVIDER_DEFAULTS[primaryName].keyEnv}. Add it to .env.local or set LLM_PROVIDER=mock to test offline.`
+    );
+  }
+
+  const activePrimary = primaryCfg ?? (backupCfg as ProviderConfig);
+  const activeBackup = primaryCfg && backupCfg ? backupCfg : null;
+
+  try {
+    return await callSingleProvider(activePrimary, params);
+  } catch (err) {
+    if (isRateLimitError(err)) {
+      if (activeBackup) {
+        try {
+          return await callSingleProvider(activeBackup, params);
+        } catch (backupErr) {
+          if (isRateLimitError(backupErr)) {
+            throw new RateLimitError(
+              extractRetryAfterSeconds(backupErr),
+              activeBackup.name
+            );
+          }
+          throw backupErr;
+        }
+      }
+      throw new RateLimitError(
+        extractRetryAfterSeconds(err),
+        activePrimary.name
+      );
+    }
+    throw err;
+  }
+}
