@@ -70,8 +70,8 @@ export function ReplayDashboard({
   onRetry,
 }: ReplayDashboardProps) {
   const summary = useMemo(
-    () => analyzeSession(turns, character.gameTheory),
-    [turns, character.gameTheory]
+    () => analyzeSession(turns, character.replayThresholds),
+    [turns, character.replayThresholds]
   );
 
   const [selectedTurn, setSelectedTurn] = useState<number | null>(
@@ -172,7 +172,7 @@ export function ReplayDashboard({
               </span>
             </p>
             <p className="mt-0.5 text-[11px] text-zinc-400">
-              BATNA floor: {character.gameTheory.reservationValue}
+              BATNA floor: {character.replayThresholds.reservationValue}
             </p>
           </div>
 
@@ -211,7 +211,7 @@ export function ReplayDashboard({
       {/* Interactive Recharts Line Chart */}
       <MoodChart
         turns={turns}
-        config={character.gameTheory}
+        thresholds={character.replayThresholds}
         axisLabels={scenario.axisLabels}
         turningPoints={summary.turningPoints}
         selectedTurn={selectedTurn}

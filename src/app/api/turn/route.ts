@@ -94,7 +94,6 @@ export async function POST(request: Request) {
     const { evaluation, provider: judgeProvider } = await evaluateUserTurn({
       character,
       currentState,
-      engineMeta,
       messages,
     });
 

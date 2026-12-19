@@ -22,7 +22,7 @@ User sends reply (Turn t)
         ▼
 POST /api/turn (Next.js App Router — stateless, keys strictly server-side)
   │
-  ├─ 1. JUDGE LLM (Groq Llama 3.3 70B, JSON mode, temp 0.2)
+  ├─ 1. JUDGE LLM (Groq GPT-OSS 120B, JSON mode, temp 0.2)
   │      Evaluates ONLY the latest user message against the server-only hiddenBrief.
   │      Generates `reason` BEFORE numbers to curb score drift; validated via Zod
   │      with automatic safe fallback if JSON is ever malformed.
@@ -39,7 +39,7 @@ POST /api/turn (Next.js App Router — stateless, keys strictly server-side)
   │        • Deterministic outcome (STRONG_WIN / WIN / PARTIAL / LOSS) + stance (with
   │          hysteresis) + tactical counter-move (PROBE, HOLD_FIRM, SMALL_CONCESSION...)
   │
-  └─ 3. CHARACTER LLM (Groq Llama 3.3 70B, temp 0.7)
+  └─ 3. CHARACTER LLM (Groq GPT-OSS 120B, temp 0.7)
          Receives the hidden brief + exact [ENGINE DIRECTIVE] (stance & tactical move).
          Translates the engine's deterministic decision into 2–4 natural human sentences
          without ever leaking hidden scores or limits.
@@ -68,13 +68,13 @@ All scenarios and characters live purely in `src/data/scenarios/` — adding a n
 ## Tech Stack & Constraints
 
 - **Framework:** Next.js 16 (App Router, TypeScript), Tailwind CSS v4
-- **LLM Layer:** OpenAI-compatible client (`openai` SDK) targeting **Groq (`llama-3.3-70b-versatile`)** with automatic **Cerebras (`llama-3.3-70b`)** backup failover on HTTP `429`, plus a built-in **Offline Mock Mode (`LLM_PROVIDER=mock`)** for zero-key development and testing
+- **LLM Layer:** OpenAI-compatible client (`openai` SDK) targeting **Groq (`openai/gpt-oss-120b`)** with automatic **Cerebras (`gpt-oss-120b`)** backup failover on HTTP `429`, plus a built-in **Offline Mock Mode (`LLM_PROVIDER=mock`)** for zero-key development and testing
 - **Validation:** `zod` for both `/api/turn` request payloads and Judge JSON outputs (with safe neutral fallback)
 - **Visualization:** `recharts` multi-line mood & Cobb-Douglas payoff chart with BATNA / Win reference lines and interactive turning-point markers
 - **State:** Zero database — stateless serverless API routes + client-side React state mirrored to `sessionStorage`
 - **Free-Tier Rate-Limit Care:**
   - `0` LLM calls on session start (`openingMessage` is authored in scenario data)
-  - `2` compact calls per user turn (`max_tokens`: 220 Judge / 200 Character)
+  - `2` compact calls per user turn (`max_completion_tokens`: 800 Judge / 700 Character, including low-effort reasoning)
   - Automatic Groq → Cerebras failover on `429`; if still rate-limited, returns `429` + `Retry-After` so the UI displays a live countdown without losing the user's draft message
 
 ---
@@ -97,11 +97,11 @@ cp .env.example .env.local
 ```env
 LLM_PROVIDER=groq
 GROQ_API_KEY=gsk_your_key_here
-GROQ_MODEL=llama-3.3-70b-versatile
+GROQ_MODEL=openai/gpt-oss-120b
 
 # Optional automatic backup on HTTP 429
 CEREBRAS_API_KEY=
-CEREBRAS_MODEL=llama-3.3-70b
+CEREBRAS_MODEL=gpt-oss-120b
 ```
 
 **Option B — Offline Simulator Mode (zero API keys needed):**

@@ -20,7 +20,7 @@ import type {
 
 interface MoodChartProps {
   turns: TurnRecord[];
-  config: GameTheoryConfig;
+  thresholds: Pick<GameTheoryConfig, "winThreshold" | "reservationValue">;
   axisLabels?: Partial<Record<MoodAxis, string>>;
   turningPoints: TurningPoint[];
   selectedTurn: number | null;
@@ -102,7 +102,7 @@ function CustomTooltip({
 
 export function MoodChart({
   turns,
-  config,
+  thresholds,
   axisLabels,
   turningPoints,
   selectedTurn,
@@ -195,24 +195,24 @@ export function MoodChart({
 
             {/* Game-Theory Thresholds */}
             <ReferenceLine
-              y={config.winThreshold}
+              y={thresholds.winThreshold}
               stroke="#10b981"
               strokeDasharray="4 4"
               strokeOpacity={0.55}
               label={{
-                value: `Win (${config.winThreshold})`,
+                value: `Win (${thresholds.winThreshold})`,
                 position: "insideTopRight",
                 fill: "#34d399",
                 fontSize: 11,
               }}
             />
             <ReferenceLine
-              y={config.reservationValue}
+              y={thresholds.reservationValue}
               stroke="#f43f5e"
               strokeDasharray="4 4"
               strokeOpacity={0.65}
               label={{
-                value: `BATNA Walk-Away (${config.reservationValue})`,
+                value: `BATNA Walk-Away (${thresholds.reservationValue})`,
                 position: "insideBottomRight",
                 fill: "#fb7185",
                 fontSize: 11,

@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { createInitialEngineState } from "@/lib/engine/gameTheory";
 import type {
   ChatMessage,
   EngineMeta,
+  InitialEngineSnapshot,
   MoodState,
   OutcomeStatus,
   PublicCharacterProfile,
@@ -19,6 +19,7 @@ import { ReplayDashboard } from "./ReplayDashboard";
 interface PlaySessionClientProps {
   scenario: PublicScenario;
   character: PublicCharacterProfile;
+  initialSnapshot: InitialEngineSnapshot;
   providerBadge: string;
 }
 
@@ -31,8 +32,10 @@ interface StoredSession {
   outcomeLabel?: string;
 }
 
-function buildFreshSession(character: PublicCharacterProfile): StoredSession {
-  const init = createInitialEngineState(character.gameTheory);
+function buildFreshSession(
+  character: PublicCharacterProfile,
+  init: InitialEngineSnapshot
+): StoredSession {
   return {
     messages: [{ role: "assistant", content: character.openingMessage }],
     turns: [
@@ -58,12 +61,13 @@ function buildFreshSession(character: PublicCharacterProfile): StoredSession {
 export function PlaySessionClient({
   scenario,
   character,
+  initialSnapshot,
   providerBadge,
 }: PlaySessionClientProps) {
   const storageKey = `actakt_session_${scenario.id}_${character.id}`;
 
   const [session, setSession] = useState<StoredSession>(() =>
-    buildFreshSession(character)
+    buildFreshSession(character, initialSnapshot)
   );
   const [view, setView] = useState<"chat" | "replay">("chat");
   const [draft, setDraft] = useState("");
@@ -186,7 +190,7 @@ export function PlaySessionClient({
   }
 
   function handleReset() {
-    const fresh = buildFreshSession(character);
+    const fresh = buildFreshSession(character, initialSnapshot);
     setSession(fresh);
     setDraft("");
     setErrorMessage(null);
@@ -226,7 +230,7 @@ export function PlaySessionClient({
           onViewReplay={() => setView("replay")}
           onReset={handleReset}
           turnNumber={session.engineMeta.turnNumber}
-          maxTurns={character.gameTheory.maxTurns}
+          maxTurns={character.maxTurns}
           outcome={session.outcome}
           outcomeLabel={session.outcomeLabel}
           isLoading={isLoading}

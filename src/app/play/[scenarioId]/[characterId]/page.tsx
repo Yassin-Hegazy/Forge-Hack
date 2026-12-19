@@ -4,6 +4,7 @@ import {
   toPublicCharacter,
   toPublicScenario,
 } from "@/data/scenarios";
+import { createInitialEngineState } from "@/lib/engine/gameTheory";
 import { getConfiguredProviderName } from "@/lib/llm/client";
 import { PlaySessionClient } from "@/components/PlaySessionClient";
 
@@ -22,15 +23,18 @@ export default async function PlayPage({ params }: PlayPageProps) {
     notFound();
   }
 
-  // Strip hiddenBrief strictly on the server before passing props to client
+  // Only safe fields go to the client. The turn-0 state is computed here so the
+  // browser never needs the full gameTheory config.
   const publicScenario = toPublicScenario(lookup.scenario);
   const publicCharacter = toPublicCharacter(lookup.character);
+  const initialSnapshot = createInitialEngineState(lookup.character.gameTheory);
   const providerBadge = getConfiguredProviderName();
 
   return (
     <PlaySessionClient
       scenario={publicScenario}
       character={publicCharacter}
+      initialSnapshot={initialSnapshot}
       providerBadge={providerBadge}
     />
   );

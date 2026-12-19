@@ -42,12 +42,27 @@ export function getCharacterProfile(
   return { scenario, character };
 }
 
-/** Strips hiddenBrief before sending character data to client components. */
+/**
+ * Picks only the safe fields for client components. An allow-list, so a new
+ * secret field added to CharacterProfile later can't leak by accident.
+ */
 export function toPublicCharacter(
   character: CharacterProfile
 ): PublicCharacterProfile {
-  const { hiddenBrief: _hidden, ...publicFields } = character;
-  return publicFields;
+  return {
+    id: character.id,
+    name: character.name,
+    role: character.role,
+    difficulty: character.difficulty,
+    avatarEmoji: character.avatarEmoji,
+    publicBio: character.publicBio,
+    openingMessage: character.openingMessage,
+    maxTurns: character.gameTheory.maxTurns,
+    replayThresholds: {
+      winThreshold: character.gameTheory.winThreshold,
+      reservationValue: character.gameTheory.reservationValue,
+    },
+  };
 }
 
 export function toPublicScenario(scenario: Scenario): PublicScenario {

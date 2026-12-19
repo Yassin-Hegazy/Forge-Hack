@@ -45,7 +45,8 @@ function toTurningPoint(
  */
 export function analyzeSession(
   turns: TurnRecord[],
-  config: GameTheoryConfig
+  // Only the BATNA line is needed, so the client never has to hold the full config.
+  config: Pick<GameTheoryConfig, "reservationValue">
 ): SessionSummary {
   const initialTurn = turns[0];
   const userTurns = turns.filter((t) => t.turnNumber > 0);
@@ -62,7 +63,7 @@ export function analyzeSession(
     if (t.payoffAfter < lowestPayoff) lowestPayoff = t.payoffAfter;
   }
 
-  const finalState = lastTurn?.stateAfter ?? config.initialState;
+  const finalState = lastTurn?.stateAfter ?? { trust: 0, patience: 0, interest: 0 };
   let strongestAxis: MoodAxis = "trust";
   let weakestAxis: MoodAxis = "trust";
   for (const axis of AXES) {

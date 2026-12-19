@@ -35,15 +35,16 @@ const PROVIDER_DEFAULTS: Record<
   Exclude<LLMProviderName, "mock">,
   { baseURL: string; defaultModel: string; keyEnv: string; modelEnv: string }
 > = {
+  // llama-3.3-70b was shut down on Groq (Aug 2026) and deprecated on Cerebras (Feb 2026).
   groq: {
     baseURL: "https://api.groq.com/openai/v1",
-    defaultModel: "llama-3.3-70b-versatile",
+    defaultModel: "openai/gpt-oss-120b",
     keyEnv: "GROQ_API_KEY",
     modelEnv: "GROQ_MODEL",
   },
   cerebras: {
     baseURL: "https://api.cerebras.ai/v1",
-    defaultModel: "llama-3.3-70b",
+    defaultModel: "gpt-oss-120b",
     keyEnv: "CEREBRAS_API_KEY",
     modelEnv: "CEREBRAS_MODEL",
   },
@@ -131,17 +132,30 @@ async function callSingleProvider(
     timeout: 20_000,
   });
 
+  // gpt-oss models "think" before answering, and that thinking counts toward the
+  // token limit. Keep it short so the actual answer isn't cut off.
+  const isReasoningModel = /gpt-oss/i.test(cfg.model);
+
   const completion = await client.chat.completions.create({
     model: cfg.model,
     messages: params.messages,
     temperature: params.temperature,
-    max_tokens: params.maxTokens,
+    // max_tokens is deprecated on both Groq and Cerebras
+    max_completion_tokens: params.maxTokens,
+    ...(isReasoningModel ? { reasoning_effort: "low" as const } : {}),
     ...(params.jsonMode
       ? { response_format: { type: "json_object" as const } }
       : {}),
   });
 
-  const content = completion.choices[0]?.message?.content?.trim() ?? "";
+  const choice = completion.choices[0];
+  const content = choice?.message?.content?.trim() ?? "";
+  if (!content) {
+    console.warn(
+      `[llm] Empty content from ${cfg.name}/${cfg.model} (finish_reason=${choice?.finish_reason ?? "unknown"}). ` +
+        "If finish_reason is 'length', the token limit was used up by reasoning."
+    );
+  }
   return { content, provider: cfg.name };
 }
 

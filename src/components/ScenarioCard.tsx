@@ -82,7 +82,7 @@ export function ScenarioCard({ scenario }: ScenarioCardProps) {
             </div>
 
             <div className="mt-4 flex items-center justify-between border-t border-zinc-800/80 pt-3 text-xs font-medium text-violet-300 group-hover:text-violet-200">
-              <span>Max {char.gameTheory.maxTurns} turns</span>
+              <span>Max {char.maxTurns} turns</span>
               <span className="inline-flex items-center gap-1">
                 Enter room
                 <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />

@@ -159,8 +159,33 @@ export interface Scenario {
   characters: CharacterProfile[];
 }
 
-/** Safe client-facing character shape (strips hiddenBrief so it stays server-side). */
-export type PublicCharacterProfile = Omit<CharacterProfile, "hiddenBrief">;
+/**
+ * Safe client-facing character shape. Built field-by-field (allow-list) so that
+ * hiddenBrief, outcomeLabels (which state the real limits, e.g. "$105k") and the
+ * full gameTheory config never reach the browser. The outcome label is sent by
+ * /api/turn only once that outcome actually happens.
+ */
+export interface PublicCharacterProfile {
+  id: string;
+  name: string;
+  role: string;
+  difficulty: CharacterProfile["difficulty"];
+  avatarEmoji: string;
+  publicBio: string;
+  openingMessage: string;
+  maxTurns: number;
+  /** Only what the end-of-session replay draws as reference lines. */
+  replayThresholds: { winThreshold: number; reservationValue: number };
+}
+
+/** Turn-0 engine snapshot, computed on the server and passed to the client. */
+export interface InitialEngineSnapshot {
+  state: MoodState;
+  payoff: number;
+  surplus: number;
+  stance: Stance;
+  meta: EngineMeta;
+}
 
 export interface PublicScenario extends Omit<Scenario, "characters"> {
   characters: PublicCharacterProfile[];
