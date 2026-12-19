@@ -88,27 +88,29 @@ export interface EngineMeta {
 
 export interface GameTheoryConfig {
   initialState: MoodState;
-  /** Cobb-Douglas preference exponents (normalized internally if needed; should sum to 1.0). */
+  /** Willingness-index exponents (weighted geometric mean; normalized internally, should sum to 1.0). */
   weights: MoodState;
-  /** BATNA walk-away utility floor (0 - 100). */
+  /** Walk-away threshold on the willingness index (0 - 100). */
   reservationValue: number;
-  /** Utility required for standard WIN. */
+  /** Willingness required for standard WIN. */
   winThreshold: number;
-  /** Utility required for top-tier STRONG_WIN. */
+  /** Willingness required for top-tier STRONG_WIN. */
   strongWinThreshold: number;
   /** Instant walk-away thresholds on individual axes (checked every turn). */
   hardFloors: Partial<MoodState>;
   /** Minimum per-axis scores required to qualify for WIN or STRONG_WIN. */
   winFloors: Partial<MoodState>;
-  /** Base Rubinstein time-cost subtracted from patience each turn. */
+  /** Time budget: patience subtracted each turn. */
   patienceDecayPerTurn: number;
-  /** Prospect-theory multiplier applied to negative trust deltas (e.g. 1.35). */
+  /** Trust asymmetry: multiplier on negative trust deltas (e.g. 1.35). A design parameter. */
   lossAversionMultiplier: number;
+  /** Penalise CONCESSION on turn 1 (negotiation only: conceding before framing signals low leverage). */
+  earlyConcessionPenalty?: boolean;
   /** Character-specific move multipliers (e.g. { EVIDENCE: 1.3, VAGUE: 1.4 }). */
   tacticModifiers?: Partial<Record<StrategicMove, number>>;
   /** Minimum turns before WIN / STRONG_WIN can trigger. */
   minTurnsBeforeWin: number;
-  /** Early turns where low payoff warns/fractures instead of immediate BATNA walk-away. */
+  /** Early turns where low willingness warns instead of an immediate walk-away. */
   graceTurnsBeforeBatnaExit: number;
   /** Maximum turns before the engine forces a PARTIAL or LOSS resolution. */
   maxTurns: number;

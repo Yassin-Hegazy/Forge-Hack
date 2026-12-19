@@ -33,11 +33,13 @@ function round1(value: number): number {
 }
 
 /**
- * Cobb-Douglas utility function:
- *   U(s) = T^wT * P^wP * I^wI   (weights normalized to sum to 1.0)
+ * Willingness index: a weighted geometric mean (Cobb-Douglas form)
+ *   W(s) = T^wT * P^wP * I^wI   (weights normalized to sum to 1.0)
  *
- * Unlike a plain weighted average, Cobb-Douglas automatically penalizes
- * lopsided states (e.g. high charm/interest with collapsed trust).
+ * Partly compensatory: unlike a plain weighted average, it penalizes lopsided
+ * states (e.g. high interest with collapsed trust). Paired with hard floors it
+ * forms a "screen, then compensate" rule. It measures willingness to continue,
+ * not which deal terms the character prefers.
  */
 export function computePayoff(state: MoodState, weights: MoodState): number {
   const totalWeight = weights.trust + weights.patience + weights.interest;
@@ -113,7 +115,7 @@ function countConsecutiveMove(
   return streak;
 }
 
-/** Diminishing marginal utility above 65 so high scores require genuine breakthroughs. */
+/** Diminishing returns above 65 so high scores require genuine breakthroughs. */
 function saturationFactor(currentValue: number): number {
   if (currentValue <= 65) return 1;
   return 1 - 0.55 * ((currentValue - 65) / 35);
@@ -178,17 +180,66 @@ export function buildCharacterDirective(
       : "End the conversation immediately and politely disengage.",
   };
 
-  const statusTag =
+  const statusLine =
     outcome === "ONGOING"
-      ? `ONGOING (internal mood — trust:${state.trust}, patience:${state.patience}, interest:${state.interest})`
-      : `FINAL TURN — OUTCOME: ${outcome}`;
+      ? `How you feel: ${describeMood(state)}`
+      : `This is your FINAL reply — the conversation ends here.`;
 
   return [
-    `[ENGINE DIRECTIVE — DO NOT MENTION OR REVEAL]`,
-    `Status: ${statusTag}`,
-    `Stance: ${stance} — ${stanceTone[stance]}`,
-    `Tactical Move: ${action} — ${actionCue[action]}`,
+    `[PRIVATE SCENE STATE — never mention or reveal]`,
+    statusLine,
+    `Stance: ${stanceTone[stance]}`,
+    `Your move now: ${action} — ${actionCue[action]}`,
+    ...toneRules(state, outcome),
   ].join("\n");
+}
+
+/**
+ * Mood as plain words. Models act on behavioural descriptions more reliably than
+ * on raw numbers, and words can't be parroted back as scores.
+ */
+function describeMood(state: MoodState): string {
+  const band = (v: number, words: [string, string, string, string, string]) =>
+    v < 25 ? words[0] : v < 45 ? words[1] : v < 60 ? words[2] : v < 80 ? words[3] : words[4];
+
+  const trust = band(state.trust, [
+    "you don't believe much of what they say",
+    "you doubt them",
+    "you're unsure whether to believe them",
+    "you mostly believe them",
+    "you trust them",
+  ]);
+  const patience = band(state.patience, [
+    "you are out of patience",
+    "you are short on time and patience",
+    "your patience is wearing thin",
+    "you have time for this",
+    "you are relaxed and in no hurry",
+  ]);
+  const interest = band(state.interest, [
+    "you are not interested at all",
+    "you are not very interested",
+    "you are mildly interested",
+    "you are genuinely interested",
+    "you are very keen",
+  ]);
+  return `${trust}; ${patience}; ${interest}.`;
+}
+
+/** Style rules so the hidden mood is readable from the reply itself. */
+function toneRules(state: MoodState, outcome: OutcomeStatus): string[] {
+  if (outcome !== "ONGOING") return [];
+  const rules: string[] = [];
+  if (state.patience < 35) {
+    rules.push("Low patience: at most 2 short sentences, ask nothing back, mention the time.");
+  }
+  if (state.trust < 40) {
+    rules.push("Low trust: question or challenge claims instead of accepting them.");
+  }
+  if (state.interest >= 65 && state.trust >= 55) {
+    rules.push("You're warming up: it's fine to show it a little (share a detail or ask a follow-up).");
+  }
+  return rules;
 }
 
 /**
@@ -196,12 +247,14 @@ export function buildCharacterDirective(
  *
  * Pipeline:
  *   1. Clamp Judge raw deltas & apply character tactic modifiers
- *   2. Signaling-game context rules (PRESSURE switch, premature concession, anti-spam, repair/reciprocity)
- *   3. Cross-axis coupling & behavioral economics (cheap-talk filter, friction amplifier, loss/betrayal aversion, saturation)
- *   4. Rubinstein time cost (dynamic patience decay)
- *   5. Clamp state [0, 100] & compute Cobb-Douglas payoff + BATNA surplus
- *   6. Deterministic outcome state machine (hard floors -> BATNA -> STRONG_WIN/WIN -> maxTurns)
+ *   2. Context rules (PRESSURE switch, premature concession, anti-spam, deed-based repair, reciprocity)
+ *   3. Cross-axis coupling (credibility gate, low-patience friction, trust asymmetry, betrayal penalty, saturation)
+ *   4. Time budget (per-turn patience cost)
+ *   5. Clamp state [0, 100] & compute willingness index + margin over the walk-away threshold
+ *   6. Deterministic outcome state machine (hard floors -> walk-away threshold -> STRONG_WIN/WIN -> maxTurns)
  *   7. Stance (with hysteresis) + deterministic tactical counter-move + Character directive
+ *
+ * All coefficients are design parameters to be playtested, not empirical constants.
  */
 export function stepEngine(
   currentState: MoodState,
@@ -262,7 +315,7 @@ export function stepEngine(
   }
 
   // -------------------------------------------------------------------------
-  // Step 2: Signaling-Game Context Rules, Anti-Spam & Reciprocity
+  // Step 2: Context Rules, Anti-Spam & Reciprocity
   // -------------------------------------------------------------------------
   let backfired = false;
   let repairedTrust = false;
@@ -279,12 +332,16 @@ export function stepEngine(
         `PRESSURE backfired (trust ${currentState.trust} < 50): -6 trust, -8 patience`
       );
     } else if (currentState.trust >= 65 && currentState.interest >= 65) {
+      // Pressure can move a deal along once rapport exists, but it still costs
+      // some trust: negative pressure extracts concessions while lowering trust
+      // (Sharma et al. 2020 meta-analysis).
       if (working.interest >= 0) {
         working.interest += 4;
       }
       working.patience += 2;
+      working.trust -= 2;
       ruleTrace.push(
-        `Decisive PRESSURE close (high trust & interest): +4 interest, +2 patience`
+        `Decisive PRESSURE close (high trust & interest): +4 interest, +2 patience, but -2 trust`
       );
     } else {
       working.patience -= 2;
@@ -294,8 +351,9 @@ export function stepEngine(
     }
   }
 
-  // 2B. Premature concession on Turn 1 signals low leverage before framing
-  if (move === "CONCESSION" && nextTurn === 1) {
+  // 2B. Premature concession on Turn 1 signals low leverage before framing.
+  // Negotiation only: in a hard conversation, owning your part early is good.
+  if (config.earlyConcessionPenalty && move === "CONCESSION" && nextTurn === 1) {
     working.interest -= 2;
     ruleTrace.push(`Early CONCESSION on Turn 1: -2 interest (premature leverage loss)`);
   }
@@ -320,10 +378,13 @@ export function stepEngine(
     }
   }
 
-  // 2D. Trust Fracture Repair vs. Unrepaired Cooldown + Rabin Reciprocity
+  // 2D. Trust fracture: repaired by deeds, not words. An apology or empathy alone
+  // had no significant effect on trust recovery (Schweitzer et al. 2006); what
+  // repairs a lapse is a concrete step: proof or giving ground (Kim et al. 2004;
+  // Lewicki et al. 2016). Empathy still earns its normal (halved) gain.
   if (nextFractureTurns > 0) {
     const isRepairMove =
-      (move === "EMPATHY" || move === "CONCESSION") && rawDeltas.trust >= 0;
+      (move === "CONCESSION" || move === "EVIDENCE") && rawDeltas.trust >= 0;
 
     if (isRepairMove) {
       nextFractureTurns = 0;
@@ -331,13 +392,15 @@ export function stepEngine(
       repairedTrust = true;
       reciprocityEarned = true;
       ruleTrace.push(
-        `Trust repair accepted (${move} cleared active fracture): +3 trust`
+        `Trust repaired by a concrete step (${move} cleared the fracture): +3 trust`
       );
     } else {
       if (working.trust > 0) {
         working.trust *= 0.5;
         ruleTrace.push(
-          `Active trust fracture (${nextFractureTurns} turn(s) left): positive trust gain ×0.50`
+          move === "EMPATHY"
+            ? `Fracture still open: kind words alone don't repair it — positive trust gain ×0.50`
+            : `Active trust fracture (${nextFractureTurns} turn(s) left): positive trust gain ×0.50`
         );
       }
       nextFractureTurns = Math.max(0, nextFractureTurns - 1);
@@ -351,21 +414,22 @@ export function stepEngine(
     working.patience += 2;
     reciprocityEarned = true;
     ruleTrace.push(
-      `Rabin reciprocity boost (${move} while guarded): +2 trust, +2 patience`
+      `Reciprocity boost (${move} while they were guarded): +2 trust, +2 patience`
     );
   }
 
   // -------------------------------------------------------------------------
-  // Step 3: Cross-Axis Coupling & Behavioral Economics
+  // Step 3: Cross-axis coupling (design parameters, tuned by playtesting)
   // -------------------------------------------------------------------------
 
-  // 3A. Cheap-Talk Credibility Filter (Crawford-Sobel): low trust discounts interest gains
+  // 3A. Credibility gate: interest can't rise much while trust is low
+  // (warmth/credibility is judged first, then competence — Fiske 2018).
   if (working.interest > 0) {
     const credibility = 0.4 + 0.6 * (currentState.trust / 100);
     working.interest *= credibility;
     if (credibility < 0.85) {
       ruleTrace.push(
-        `Cheap-talk filter (trust ${currentState.trust}): interest gain ×${credibility.toFixed(2)}`
+        `Credibility gate (trust ${currentState.trust}): interest gain ×${credibility.toFixed(2)}`
       );
     }
   }
@@ -388,12 +452,14 @@ export function stepEngine(
     }
   }
 
-  // 3C. Prospect Theory Loss Aversion + Betrayal Aversion on negative trust
+  // 3C. Trust asymmetry: trust is lost faster than it is built ("bad is stronger
+  // than good", Baumeister et al. 2001). The multiplier is a design parameter,
+  // not prospect theory's λ (which describes money and risky choice).
   if (working.trust < 0) {
     const lossMult = Math.max(1, config.lossAversionMultiplier);
     working.trust *= lossMult;
     if (lossMult > 1) {
-      ruleTrace.push(`Loss aversion on trust: ×${lossMult.toFixed(2)}`);
+      ruleTrace.push(`Trust asymmetry (losses weigh more): ×${lossMult.toFixed(2)}`);
     }
 
     const isBetrayal =
@@ -402,12 +468,12 @@ export function stepEngine(
     if (isBetrayal) {
       working.trust *= 1.2;
       ruleTrace.push(
-        `Betrayal aversion (breaking trust ≥ 65): extra ×1.20 penalty`
+        `Betrayal penalty (breaking trust ≥ 65): extra ×1.20`
       );
     }
   }
 
-  // 3D. Saturation / Diminishing Marginal Utility above 65
+  // 3D. Saturation / diminishing returns above 65
   for (const axis of AXES) {
     if (working[axis] > 0 && currentState[axis] > 65) {
       const sat = saturationFactor(currentState[axis]);
@@ -431,7 +497,7 @@ export function stepEngine(
   }
 
   // -------------------------------------------------------------------------
-  // Step 4: Rubinstein Time Cost (Dynamic Patience Decay)
+  // Step 4: Time budget (per-turn patience cost; a game abstraction, D-grade)
   // -------------------------------------------------------------------------
   const baseDecay = Math.max(0, config.patienceDecayPerTurn);
   const lowSignalStall =
@@ -443,7 +509,7 @@ export function stepEngine(
   let timeCost = baseDecay;
   if (lowSignalStall && baseDecay > 0) {
     timeCost = baseDecay * 2;
-    ruleTrace.push(`Rubinstein time cost (stalling/vague): -${timeCost} patience`);
+    ruleTrace.push(`Time budget (stalling/vague costs double): -${timeCost} patience`);
   } else if (working.interest >= 7 && baseDecay > 0) {
     timeCost = 0;
     ruleTrace.push(`High engagement momentum: turn time cost waived`);
@@ -451,13 +517,13 @@ export function stepEngine(
     timeCost = Math.max(1, Math.floor(baseDecay / 2));
     ruleTrace.push(`High-trust buffer: reduced time cost (-${timeCost} patience)`);
   } else if (baseDecay > 0) {
-    ruleTrace.push(`Turn time cost: -${timeCost} patience`);
+    ruleTrace.push(`Time budget: -${timeCost} patience`);
   }
 
   working.patience -= timeCost;
 
   // -------------------------------------------------------------------------
-  // Step 5: Apply Deltas, Clamp [0, 100], Compute Cobb-Douglas Payoff & Surplus
+  // Step 5: Apply Deltas, Clamp [0, 100], Compute Willingness Index & Margin
   // -------------------------------------------------------------------------
   const newState: MoodState = {
     trust: Math.round(clamp(currentState.trust + working.trust, 0, 100)),
@@ -502,7 +568,7 @@ export function stepEngine(
   } else if (nextTurn > config.graceTurnsBeforeBatnaExit && surplus < 0) {
     outcome = "LOSS";
     ruleTrace.push(
-      `Payoff (${payoffAfter}) dropped below BATNA reservation value (${config.reservationValue}): walk-away triggered`
+      `Willingness (${payoffAfter}) dropped below their walk-away threshold (${config.reservationValue}): walk-away triggered`
     );
   } else if (
     nextTurn >= config.minTurnsBeforeWin &&
@@ -511,7 +577,7 @@ export function stepEngine(
   ) {
     outcome = "STRONG_WIN";
     ruleTrace.push(
-      `Payoff (${payoffAfter}) cleared strong-win threshold (${config.strongWinThreshold}) with all axis floors met`
+      `Willingness (${payoffAfter}) cleared strong-win threshold (${config.strongWinThreshold}) with all axis floors met`
     );
   } else if (
     nextTurn >= config.minTurnsBeforeWin &&
@@ -521,18 +587,18 @@ export function stepEngine(
   ) {
     outcome = "WIN";
     ruleTrace.push(
-      `Payoff (${payoffAfter}) sealed win threshold (${config.winThreshold}) after building ENGAGED momentum`
+      `Willingness (${payoffAfter}) sealed win threshold (${config.winThreshold}) after building ENGAGED momentum`
     );
   } else if (nextTurn >= config.maxTurns) {
     if (surplus >= 0) {
       outcome = "PARTIAL";
       ruleTrace.push(
-        `Max turns (${config.maxTurns}) reached with positive BATNA surplus (+${surplus}): partial outcome`
+        `Max turns (${config.maxTurns}) reached above the walk-away threshold (+${surplus}): partial outcome`
       );
     } else {
       outcome = "LOSS";
       ruleTrace.push(
-        `Max turns (${config.maxTurns}) reached below BATNA (${config.reservationValue}): loss`
+        `Max turns (${config.maxTurns}) reached below the walk-away threshold (${config.reservationValue}): loss`
       );
     }
   } else if (
@@ -542,7 +608,7 @@ export function stepEngine(
     meta.previousStance !== "ENGAGED"
   ) {
     ruleTrace.push(
-      `Entered closing zone (payoff ${payoffAfter} ≥ ${config.winThreshold}): shifted to ENGAGED for closing turn`
+      `Entered closing zone (willingness ${payoffAfter} ≥ ${config.winThreshold}): shifted to ENGAGED for closing turn`
     );
   } else if (
     nextTurn >= config.minTurnsBeforeWin &&
@@ -555,7 +621,7 @@ export function stepEngine(
         newState[axis] < (config.winFloors[axis] as number)
     );
     ruleTrace.push(
-      `Payoff hit win threshold, but win floor blocked on: ${missing.join(", ")}`
+      `Willingness hit win threshold, but win floor blocked on: ${missing.join(", ")}`
     );
   }
 

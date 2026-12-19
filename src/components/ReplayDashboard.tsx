@@ -146,7 +146,7 @@ export function ReplayDashboard({
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
             <p className="text-[11px] uppercase tracking-wide text-zinc-500">
-              Final Utility U(s)
+              Final Willingness
             </p>
             <p className={`mt-1 font-mono text-xl font-bold ${outcomeMeta.accent}`}>
               {summary.finalPayoff.toFixed(1)}
@@ -162,7 +162,7 @@ export function ReplayDashboard({
 
           <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
             <p className="text-[11px] uppercase tracking-wide text-zinc-500">
-              Peak / Low Utility
+              Peak / Low Willingness
             </p>
             <p className="mt-1 font-mono text-xl font-bold text-zinc-100">
               {summary.peakPayoff.toFixed(1)}{" "}
@@ -172,7 +172,7 @@ export function ReplayDashboard({
               </span>
             </p>
             <p className="mt-0.5 text-[11px] text-zinc-400">
-              BATNA floor: {character.replayThresholds.reservationValue}
+              Walk-away line: {character.replayThresholds.reservationValue}
             </p>
           </div>
 

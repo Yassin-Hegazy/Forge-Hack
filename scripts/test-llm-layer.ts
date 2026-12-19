@@ -8,6 +8,8 @@ import { strict as assert } from "node:assert";
 import { getCharacterProfile } from "../src/data/scenarios";
 import { createInitialEngineState, stepEngine } from "../src/lib/engine/gameTheory";
 import { buildJudgeMessages, parseJudgeOutput } from "../src/lib/llm/judge";
+import { buildCharacterMessages, checkCharacterReply } from "../src/lib/llm/character";
+import { extractFigures, redactFigures, scrubDisallowedFigures } from "../src/lib/llm/figures";
 import { POST } from "../src/app/api/turn/route";
 
 async function main() {
@@ -74,6 +76,76 @@ async function main() {
   );
 
   console.log("✓ Judge Zod parser, clamping, and safe fallback assertions passed");
+
+  // 4b. Figure detection: "$105k" and "105,000" are the same figure; "15 minutes" is not money
+  assert.deepEqual(extractFigures("$105k vs 105,000 and 0.30% in 15 minutes"), ["105000", "105000", "0.3%"]);
+  assert.ok(!redactFigures("Hard ceiling is $105k base + $5k signing").includes("105"));
+  assert.equal(
+    scrubDisallowedFigures("Push toward $105k; you asked $100k.", ["I'd like $100k"]),
+    "Push toward a different figure; you asked $100k."
+  );
+
+  // 4c. Character prompt: no hidden figures, mood in words, scene state LAST
+  const maya = lookup.character;
+  const step = stepEngine(init.state, init.meta, valid, maya.gameTheory, maya.outcomeLabels);
+  const charMsgs = buildCharacterMessages({
+    character: maya,
+    messages: [
+      { role: "assistant", content: maya.openingMessage },
+      { role: "user", content: "I'd like to discuss $100k." },
+    ],
+    engineResult: step,
+  });
+  const allPrompt = charMsgs.map((m) => m.content).join("\n");
+  assert.ok(!allPrompt.includes("105"), "Hidden ceiling must not reach the character");
+  assert.ok(!/trust:\s*\d/.test(allPrompt), "Character must not see raw mood numbers");
+  assert.ok(charMsgs[charMsgs.length - 1].content.startsWith("[PRIVATE SCENE STATE"));
+
+  // 4d. Post-check: unallowed figure or premature closing language is rejected
+  const ctx = {
+    character: maya,
+    messages: [
+      { role: "assistant" as const, content: maya.openingMessage },
+      { role: "user" as const, content: "I'd like to discuss $100k." },
+    ],
+    engineResult: step,
+  };
+  assert.equal(checkCharacterReply("I could stretch to $105k.", ctx).length, 1);
+  assert.equal(checkCharacterReply("$100k is a big jump from $92,000. Why?", ctx).length, 0);
+  assert.equal(checkCharacterReply("Great, you're hired!", ctx).length, 1);
+  console.log("✓ Figure redaction, character prompt layout and reply post-check passed");
+
+  // 4e. Engine rules changed by the review
+  const fractured = stepEngine(init.state, init.meta, {
+    reason: "x", move: "DISMISSIVE", deltas: { trust: -12, patience: -6, interest: -4 }, tip: "",
+  }, maya.gameTheory);
+  assert.ok(fractured.nextMeta.trustFractureTurns > 0, "Big trust drop opens a fracture");
+  const empathyOnly = stepEngine(fractured.newState, fractured.nextMeta, {
+    reason: "x", move: "EMPATHY", deltas: { trust: 8, patience: 3, interest: 2 }, tip: "",
+  }, maya.gameTheory);
+  assert.equal(empathyOnly.repairedTrust, false, "Empathy alone must not repair a fracture");
+  const proof = stepEngine(fractured.newState, fractured.nextMeta, {
+    reason: "x", move: "EVIDENCE", deltas: { trust: 8, patience: 1, interest: 6 }, tip: "",
+  }, maya.gameTheory);
+  assert.equal(proof.repairedTrust, true, "A concrete step repairs a fracture");
+
+  const omar = getCharacterProfile("hard-conversation", "omar-farouk")!.character;
+  const omarInit = createInitialEngineState(omar.gameTheory);
+  const ownership = stepEngine(omarInit.state, omarInit.meta, {
+    reason: "x", move: "CONCESSION", deltas: { trust: 5, patience: 2, interest: 3 }, tip: "",
+  }, omar.gameTheory);
+  assert.ok(!ownership.ruleTrace.some((r) => r.includes("Early CONCESSION")), "No early-concession penalty outside negotiation");
+  const earlyGive = stepEngine(init.state, init.meta, {
+    reason: "x", move: "CONCESSION", deltas: { trust: 5, patience: 2, interest: 3 }, tip: "",
+  }, maya.gameTheory);
+  assert.ok(earlyGive.ruleTrace.some((r) => r.includes("Early CONCESSION")), "Negotiation keeps the penalty");
+
+  const highTrust = { trust: 70, patience: 60, interest: 70 };
+  const pressureClose = stepEngine(highTrust, init.meta, {
+    reason: "x", move: "PRESSURE", deltas: { trust: 0, patience: 0, interest: 0 }, tip: "",
+  }, maya.gameTheory);
+  assert.ok(pressureClose.newState.trust < 70, "Even a well-timed PRESSURE costs some trust");
+  console.log("✓ Deed-based repair, negotiation-only early-concession penalty and PRESSURE trust cost passed");
 
   // 5. Full end-to-end /api/turn test in mock mode (zero API keys)
   process.env.LLM_PROVIDER = "mock";

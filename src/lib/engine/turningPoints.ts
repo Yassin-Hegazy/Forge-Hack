@@ -45,7 +45,7 @@ function toTurningPoint(
  */
 export function analyzeSession(
   turns: TurnRecord[],
-  // Only the BATNA line is needed, so the client never has to hold the full config.
+  // Only the walk-away line is needed, so the client never has to hold the full config.
   config: Pick<GameTheoryConfig, "reservationValue">
 ): SessionSummary {
   const initialTurn = turns[0];
@@ -104,9 +104,12 @@ export function analyzeSession(
     }
   }
   if (bestTurn) {
+    // If the biggest gain was the turn that repaired a fracture, that's the story.
     selected.set(
       bestTurn.turnNumber,
-      toTurningPoint(bestTurn, "BREAKTHROUGH", "Where You Won Them Over")
+      bestTurn.repairedTrust
+        ? toTurningPoint(bestTurn, "RECOVERY", "Where You Won Their Trust Back")
+        : toTurningPoint(bestTurn, "BREAKTHROUGH", "Where You Won Them Over")
     );
   }
 
@@ -222,26 +225,26 @@ function buildHeadlineInsight(params: {
       return `Strong comeback: you recovered from a Turn ${worstTurn.turnNumber} dip by repairing trust on Turn ${recoveryTurn.turnNumber} and closing above their target threshold.`;
     }
     if (bestTurn) {
-      return `Your Turn ${bestTurn.turnNumber} move (${bestTurn.move ?? "breakthrough"}) drove the biggest surge (+${bestTurn.payoffDelta} utility) and carried you across the win threshold.`;
+      return `Your Turn ${bestTurn.turnNumber} move (${bestTurn.move ?? "breakthrough"}) drove the biggest surge (+${bestTurn.payoffDelta} willingness) and carried you across the win threshold.`;
     }
     return `Consistent, balanced pacing pushed their payoff to ${finalPayoff} and won them over.`;
   }
 
   if (outcome === "LOSS") {
     if (worstTurn?.backfired) {
-      return `A premature ${worstTurn.move} tactic on Turn ${worstTurn.turnNumber} backfired (${worstTurn.payoffDelta} utility) and pushed the conversation past their walk-away line.`;
+      return `A premature ${worstTurn.move} tactic on Turn ${worstTurn.turnNumber} backfired (${worstTurn.payoffDelta} willingness) and pushed the conversation past their walk-away line.`;
     }
     if (worstTurn) {
-      return `Turn ${worstTurn.turnNumber} was the breaking point (${worstTurn.payoffDelta} utility); ${weakestAxis} dropped too low to recover above their BATNA (${reservationValue}).`;
+      return `Turn ${worstTurn.turnNumber} was the breaking point (${worstTurn.payoffDelta} willingness); ${weakestAxis} dropped too low to recover above their walk-away line (${reservationValue}).`;
     }
     return `${capitalize(weakestAxis)} slipped below their walk-away floor before you could build enough momentum.`;
   }
 
   if (outcome === "PARTIAL") {
-    return `You stayed above their walk-away line (${finalPayoff} vs. ${reservationValue} BATNA), but ${weakestAxis} held you back from closing cleanly before time ran out.`;
+    return `You stayed above their walk-away line (${finalPayoff} vs. ${reservationValue}), but ${weakestAxis} held you back from closing cleanly before time ran out.`;
   }
 
-  return `Session ended early at ${finalPayoff} utility; watch ${weakestAxis} as your main lever next run.`;
+  return `Session ended early at ${finalPayoff} willingness; watch ${weakestAxis} as your main lever next run.`;
 }
 
 function capitalize(word: string): string {

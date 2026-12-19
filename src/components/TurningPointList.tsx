@@ -67,7 +67,7 @@ export function TurningPointList({
   if (turningPoints.length === 0) {
     return (
       <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5 text-sm text-zinc-400">
-        No major utility swings were detected yet. Play a few more turns to see
+        No major willingness swings were detected yet. Play a few more turns to see
         turning points highlighted here.
       </div>
     );

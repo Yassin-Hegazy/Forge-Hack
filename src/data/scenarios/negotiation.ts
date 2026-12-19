@@ -51,6 +51,7 @@ export const negotiationScenario: Scenario = {
         winFloors: { trust: 65, patience: 35, interest: 65 },
         patienceDecayPerTurn: 3,
         lossAversionMultiplier: 1.35,
+        earlyConcessionPenalty: true,
         tacticModifiers: {
           EVIDENCE: 1.3,
           ANCHOR: 1.15,
@@ -105,6 +106,7 @@ export const negotiationScenario: Scenario = {
         winFloors: { trust: 68, patience: 35, interest: 68 },
         patienceDecayPerTurn: 3,
         lossAversionMultiplier: 1.45,
+        earlyConcessionPenalty: true,
         tacticModifiers: {
           EMPATHY: 1.25,
           EVIDENCE: 1.2,

@@ -51,7 +51,7 @@ function runSimulation(
   console.log(`\n==================================================================`);
   console.log(`SIMULATION: ${label}`);
   console.log(
-    `Character: ${character.name} (${character.difficulty}) | BATNA: ${cfg.reservationValue} | Win: ${cfg.winThreshold} | Strong: ${cfg.strongWinThreshold}`
+    `Character: ${character.name} (${character.difficulty}) | Walk-away: ${cfg.reservationValue} | Win: ${cfg.winThreshold} | Strong: ${cfg.strongWinThreshold}`
   );
   console.log(
     `Start -> T:${state.trust} P:${state.patience} I:${state.interest} | U:${init.payoff} (surplus ${init.surplus >= 0 ? "+" : ""}${init.surplus}) | ${init.stance}`
@@ -143,7 +143,7 @@ function runMathAssertions() {
   );
   assert.ok(
     lopsided < 48,
-    `Expected Cobb-Douglas lopsided payoff < 48, got ${lopsided}`
+    `Expected lopsided willingness < 48, got ${lopsided}`
   );
 
   console.log(
@@ -179,7 +179,7 @@ function runScenarioRegistryAudit() {
       const init = createInitialEngineState(cfg);
       assert.ok(
         init.payoff > cfg.reservationValue + 4,
-        `${c.name}: initial payoff (${init.payoff}) too close to BATNA (${cfg.reservationValue})`
+        `${c.name}: initial payoff (${init.payoff}) too close to walk-away threshold (${cfg.reservationValue})`
       );
       assert.ok(
         init.payoff < cfg.winThreshold - 10,
@@ -324,9 +324,10 @@ const pathC = runSimulation(
 assert.equal(pathC.summary.outcome, "LOSS", "Expected Path C LOSS");
 assert.ok(pathC.summary.backfireCount >= 1, "Expected Path C backfire");
 
-// PATH D: Fracture & Comeback (Mistake T1 -> Repair T2 -> Build -> Win T6)
+// PATH D: Fracture & Comeback. Owning it in words (T2) is not enough on its own;
+// the concrete proof on T3 is what repairs trust, so the comeback takes until T7.
 const pathD = runSimulation(
-  "Path D — Fracture & Comeback (Backfire T1 -> Repair T2 -> Evidence -> Win T6)",
+  "Path D — Fracture & Comeback (Backfire T1 -> Owns it T2 -> Proof repairs T3 -> Win T7)",
   maya,
   [
     {
@@ -386,7 +387,17 @@ const pathD = runSimulation(
         reason: "Clear, respectful closing confirmation after building ENGAGED alignment.",
         move: "CURIOSITY",
         deltas: { trust: 7, patience: 3, interest: 8 },
-        tip: "Clean closing question sealed the comeback.",
+        tip: "Clean closing question keeps the momentum.",
+      },
+    },
+    {
+      userMessage:
+        "To make it easy to sign off: here's my 30-day plan for the reliability roadmap, starting with the two incidents your team mentioned in the final round.",
+      judge: {
+        reason: "Concrete, specific plan tied to the team's real problems.",
+        move: "EVIDENCE",
+        deltas: { trust: 8, patience: 2, interest: 7 },
+        tip: "A concrete plan turns goodwill into a decision.",
       },
     },
   ]
@@ -424,9 +435,9 @@ assert.equal(
   "Expected pure empathy spam not to trivially win in 5 turns"
 );
 
-// PATH F: Stalling / Vague Answers -> Rubinstein Time Cost drains Patience to Walk-Away
+// PATH F: Stalling / Vague Answers -> Time budget drains Patience to Walk-Away
 const pathF = runSimulation(
-  "Path F — Stalling & Vague Answers (Rubinstein Patience Decay)",
+  "Path F — Stalling & Vague Answers (Time-Budget Patience Decay)",
   maya,
   Array.from({ length: 6 }, (_, idx) => ({
     userMessage: `Umm yeah I don't know, maybe a little higher? Whatever you think is fair I guess... (${idx + 1})`,
@@ -441,7 +452,7 @@ const pathF = runSimulation(
 assert.equal(
   pathF.summary.outcome,
   "LOSS",
-  `Expected stalling Path F to hit LOSS via patience/BATNA, got ${pathF.summary.outcome}`
+  `Expected stalling Path F to hit LOSS via patience/walk-away threshold, got ${pathF.summary.outcome}`
 );
 
 // PATH G: Hard Character Contrast (Tariq Mansour — Betrayal Aversion after High Trust)
@@ -482,8 +493,8 @@ const pathG = runSimulation(
   ]
 );
 assert.ok(
-  pathG.turns[3].ruleTrace.some((r) => r.includes("Betrayal aversion")),
-  "Expected Tariq T3 to trigger Betrayal aversion rule"
+  pathG.turns[3].ruleTrace.some((r) => r.includes("Betrayal penalty")),
+  "Expected Tariq T3 to trigger betrayal penalty rule"
 );
 
 console.log(`\n✅ All 7 simulation paths & invariants passed!\n`);

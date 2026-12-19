@@ -22,27 +22,28 @@ User sends reply (Turn t)
         ▼
 POST /api/turn (Next.js App Router — stateless, keys strictly server-side)
   │
-  ├─ 1. JUDGE LLM (Groq GPT-OSS 120B, JSON mode, temp 0.2)
+  ├─ 1. JUDGE LLM (Groq GPT-OSS 120B, JSON mode, temp 0)
   │      Evaluates ONLY the latest user message against the server-only hiddenBrief.
   │      Generates `reason` BEFORE numbers to curb score drift; validated via Zod
   │      with automatic safe fallback if JSON is ever malformed.
   │      Outputs: { reason, move (1 of 10 tactics), trust, patience, interest, tip }
   │
-  ├─ 2. BEHAVIORAL GAME-THEORY ENGINE (Pure TypeScript — src/lib/engine/gameTheory.ts)
-  │      Deterministic 7-step state transition (zero LLM involvement):
-  │        • Character tactic sensitivities & signaling-game rules (e.g. PRESSURE backfire)
-  │        • Anti-spam repetition decay & trust-fracture repair (Rabin reciprocity)
-  │        • Cheap-talk credibility filter (Crawford-Sobel) & low-patience friction
-  │        • Prospect Theory loss aversion, betrayal shock & diminishing returns
-  │        • Rubinstein per-turn patience time cost (waived on momentum, 2x on stalling)
-  │        • Cobb-Douglas utility U(s) = T^wT · P^wP · I^wI vs. BATNA reservation floor
+  ├─ 2. DETERMINISTIC ENGINE (Pure TypeScript — src/lib/engine/gameTheory.ts)
+  │      7-step state transition (zero LLM involvement):
+  │        • Character tactic sensitivities & context rules (e.g. PRESSURE backfires without trust)
+  │        • Anti-spam repetition decay; trust fractures repaired by deeds, not words; reciprocity
+  │        • Credibility gate (interest can't grow without trust) & low-patience friction
+  │        • Trust asymmetry (losses weigh more), betrayal penalty & diminishing returns
+  │        • Time budget: per-turn patience cost (waived on momentum, 2x on stalling)
+  │        • Willingness index W = T^wT · P^wP · I^wI (weighted geometric mean) vs. a walk-away threshold
   │        • Deterministic outcome (STRONG_WIN / WIN / PARTIAL / LOSS) + stance (with
   │          hysteresis) + tactical counter-move (PROBE, HOLD_FIRM, SMALL_CONCESSION...)
   │
   └─ 3. CHARACTER LLM (Groq GPT-OSS 120B, temp 0.7)
-         Receives the hidden brief + exact [ENGINE DIRECTIVE] (stance & tactical move).
-         Translates the engine's deterministic decision into 2–4 natural human sentences
-         without ever leaking hidden scores or limits.
+         Receives the persona with hidden figures redacted, then the engine's private scene
+         state LAST (mood in words, stance & tactical move). Every reply is post-checked:
+         a money figure it wasn't allowed to say, or closing language on a non-closing
+         turn, triggers one rewrite, then a safe template.
         │
         ▼
 Client updates chat & sessionStorage → on completion (or "End & Review"),
@@ -61,7 +62,13 @@ All scenarios and characters live purely in `src/data/scenarios/` — adding a n
 | **Job Interview** | Devon Brooks (Hiring Manager) · Nadia Al-Khatib (Staff Engineer) | Easy · Hard | Credibility · Engagement · Hire Signal | Real ownership & trade-off rigor vs. rehearsed clichés and bluffing penalties |
 | **Meeting Someone New** | Chloe Park (Design Student) · Samir Haddad (Indie Filmmaker) | Easy · Medium | Comfort · Social Battery · Spark | Genuine curiosity & reciprocity vs. low social battery and interview-style small talk |
 | **Hard Conversation** | Omar Farouk (Capstone Partner) · Elena Morales (Team Lead) | Medium · Hard | Respect · Composure · Openness | Empathy + firm boundaries (`PUSHBACK` rewarded calmly) without triggering defensiveness |
-| **Networking** | Rachel Kim (Tech Recruiter) · Dr. Karim Zaki (Principal AI Eng) | Medium · Hard | Credibility · Time Left · Follow-Up Pull | High Rubinstein time decay at a crowded booth; anti-transactional curiosity filter |
+| **Networking** | Rachel Kim (Tech Recruiter) · Dr. Karim Zaki (Principal AI Eng) | Medium · Hard | Credibility · Time Left · Follow-Up Pull | Fast time-budget decay at a crowded booth; anti-transactional curiosity filter |
+
+---
+
+## Evidence & Honest Limits
+
+The engine is **evidence-informed, not validated**. Its rules follow the *direction* of published findings (for example: trust is lost faster than it is built; apologies alone don't repair broken trust, concrete steps do; pressure without rapport backfires). Every coefficient (multipliers, thresholds, decay rates) is a **design parameter tuned by playtesting**, not an empirical constant. No study yet shows that practising with an LLM chat simulator transfers to real conversations; the closest real-world evidence for scored simulation practice comes from VR job-interview training. ActAKT is practice with feedback, not a proven confidence treatment.
 
 ---
 
@@ -70,7 +77,7 @@ All scenarios and characters live purely in `src/data/scenarios/` — adding a n
 - **Framework:** Next.js 16 (App Router, TypeScript), Tailwind CSS v4
 - **LLM Layer:** OpenAI-compatible client (`openai` SDK) targeting **Groq (`openai/gpt-oss-120b`)** with automatic **Cerebras (`gpt-oss-120b`)** backup failover on HTTP `429`, plus a built-in **Offline Mock Mode (`LLM_PROVIDER=mock`)** for zero-key development and testing
 - **Validation:** `zod` for both `/api/turn` request payloads and Judge JSON outputs (with safe neutral fallback)
-- **Visualization:** `recharts` multi-line mood & Cobb-Douglas payoff chart with BATNA / Win reference lines and interactive turning-point markers
+- **Visualization:** `recharts` multi-line mood & willingness chart with walk-away / win reference lines and interactive turning-point markers
 - **State:** Zero database — stateless serverless API routes + client-side React state mirrored to `sessionStorage`
 - **Free-Tier Rate-Limit Care:**
   - `0` LLM calls on session start (`openingMessage` is authored in scenario data)
@@ -122,7 +129,7 @@ Open [http://localhost:3000](http://localhost:3000).
 Because the game-theory engine is pure TypeScript, you can verify all behavioral dynamics and all 10 character configs directly from the terminal with zero API calls:
 
 ```bash
-# Run Cobb-Douglas math assertions, 5-scenario/10-character audit, and 7 scripted paths
+# Run willingness-index math assertions, 5-scenario/10-character audit, and 7 scripted paths
 npm run sim
 
 # Test Judge Zod parsing, malformed-JSON fallback safety, and /api/turn mock pipeline
@@ -139,7 +146,7 @@ npm run build
 
 1. Create a new file in `src/data/scenarios/<your-scenario>.ts` exporting a `Scenario` object (bio, opening message, `hiddenBrief`, `gameTheory` config, and `outcomeLabels`).
 2. Import and add it to the `SCENARIOS` array in `src/data/scenarios/index.ts`.
-3. Run `npm run sim` to automatically verify your weights, BATNA margins, and thresholds.
+3. Run `npm run sim` to automatically verify your weights, walk-away margins, and thresholds.
 
 No engine, API route, or UI code needs to be touched.
 
@@ -171,7 +178,7 @@ src/
 │   ├── PlaySessionClient.tsx                 # Client state, sessionStorage & 429 countdown
 │   ├── ChatInterface.tsx                     # Hidden-mood chat room & outcome banner
 │   ├── ReplayDashboard.tsx                   # End-of-session debrief & engine rule traces
-│   ├── MoodChart.tsx                         # Recharts trajectory + BATNA/Win reference lines
+│   ├── MoodChart.tsx                         # Recharts trajectory + walk-away/win reference lines
 │   └── TurningPointList.tsx                  # Highlighted breakthrough/misstep coaching cards
 ├── data/scenarios/                           # 5 pure-data scenario modules (10 characters)
 └── lib/

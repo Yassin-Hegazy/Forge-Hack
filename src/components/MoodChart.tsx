@@ -80,7 +80,7 @@ function CustomTooltip({
           </span>
         </div>
         <div className="mt-1 flex items-center justify-between gap-5 border-t border-zinc-800 pt-1">
-          <span className="text-violet-300">Payoff U(s)</span>
+          <span className="text-violet-300">Willingness</span>
           <span className="font-mono font-semibold text-violet-200">
             {d.payoff.toFixed(1)}
             {d.turnNumber > 0 && (
@@ -136,7 +136,7 @@ export function MoodChart({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-zinc-100">
-            Hidden Mood & Utility Trajectory
+            Hidden Mood & Willingness
           </h2>
           <p className="text-xs text-zinc-400">
             Click any highlighted turning point or turn below to inspect the
@@ -160,7 +160,7 @@ export function MoodChart({
           </span>
           <span className="inline-flex items-center gap-1.5 text-violet-300">
             <span className="h-0.5 w-3.5 border-t-2 border-dashed border-violet-400" />
-            Payoff U(s)
+            Willingness
           </span>
         </div>
       </div>
@@ -212,7 +212,7 @@ export function MoodChart({
               strokeDasharray="4 4"
               strokeOpacity={0.65}
               label={{
-                value: `BATNA Walk-Away (${thresholds.reservationValue})`,
+                value: `Walk-away (${thresholds.reservationValue})`,
                 position: "insideBottomRight",
                 fill: "#fb7185",
                 fontSize: 11,
@@ -248,11 +248,11 @@ export function MoodChart({
               activeDot={{ r: 5 }}
             />
 
-            {/* Cobb-Douglas Payoff Curve */}
+            {/* Willingness index curve */}
             <Line
               type="monotone"
               dataKey="payoff"
-              name="Payoff U(s)"
+              name="Willingness"
               stroke="#a78bfa"
               strokeWidth={2.6}
               strokeDasharray="6 3"
