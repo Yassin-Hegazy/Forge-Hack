@@ -515,11 +515,12 @@ export function stepEngine(
   } else if (
     nextTurn >= config.minTurnsBeforeWin &&
     winFloorsMet &&
-    payoffAfter >= config.winThreshold
+    payoffAfter >= config.winThreshold &&
+    (meta.previousStance === "ENGAGED" || nextTurn >= config.maxTurns - 1)
   ) {
     outcome = "WIN";
     ruleTrace.push(
-      `Payoff (${payoffAfter}) cleared win threshold (${config.winThreshold}) with all axis floors met`
+      `Payoff (${payoffAfter}) sealed win threshold (${config.winThreshold}) after building ENGAGED momentum`
     );
   } else if (nextTurn >= config.maxTurns) {
     if (surplus >= 0) {
@@ -533,6 +534,15 @@ export function stepEngine(
         `Max turns (${config.maxTurns}) reached below BATNA (${config.reservationValue}): loss`
       );
     }
+  } else if (
+    nextTurn >= config.minTurnsBeforeWin &&
+    winFloorsMet &&
+    payoffAfter >= config.winThreshold &&
+    meta.previousStance !== "ENGAGED"
+  ) {
+    ruleTrace.push(
+      `Entered closing zone (payoff ${payoffAfter} ≥ ${config.winThreshold}): shifted to ENGAGED for closing turn`
+    );
   } else if (
     nextTurn >= config.minTurnsBeforeWin &&
     payoffAfter >= config.winThreshold &&
@@ -600,6 +610,7 @@ export function stepEngine(
         characterAction = "PROBE";
       } else if (repairedTrust || (reciprocityEarned && effectiveDeltas.trust >= 6)) {
         characterAction = "SMALL_CONCESSION";
+        reciprocityEarned = false;
       } else if (move === "CURIOSITY" || move === "EVIDENCE") {
         characterAction = "LEAN_IN";
       } else {
