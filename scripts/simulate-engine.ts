@@ -4,6 +4,7 @@
  */
 
 import { strict as assert } from "node:assert";
+import { getAllScenarios } from "../src/data/scenarios";
 import { negotiationScenario } from "../src/data/scenarios/negotiation";
 import {
   computePayoff,
@@ -150,10 +151,66 @@ function runMathAssertions() {
   );
 }
 
+function runScenarioRegistryAudit() {
+  const scenarios = getAllScenarios();
+  assert.equal(scenarios.length, 5, `Expected 5 MVP scenarios, got ${scenarios.length}`);
+
+  const seenScenarioIds = new Set<string>();
+  let totalCharacters = 0;
+
+  for (const s of scenarios) {
+    assert.ok(!seenScenarioIds.has(s.id), `Duplicate scenario id: ${s.id}`);
+    seenScenarioIds.add(s.id);
+    assert.ok(s.characters.length >= 1, `Scenario ${s.id} has no characters`);
+
+    const seenCharIds = new Set<string>();
+    for (const c of s.characters) {
+      totalCharacters++;
+      assert.ok(!seenCharIds.has(c.id), `Duplicate character id ${c.id} in ${s.id}`);
+      seenCharIds.add(c.id);
+
+      const cfg = c.gameTheory;
+      const weightSum = cfg.weights.trust + cfg.weights.patience + cfg.weights.interest;
+      assert.ok(
+        Math.abs(weightSum - 1) < 0.001,
+        `${c.name}: weights must sum to 1.0 (got ${weightSum})`
+      );
+
+      const init = createInitialEngineState(cfg);
+      assert.ok(
+        init.payoff > cfg.reservationValue + 4,
+        `${c.name}: initial payoff (${init.payoff}) too close to BATNA (${cfg.reservationValue})`
+      );
+      assert.ok(
+        init.payoff < cfg.winThreshold - 10,
+        `${c.name}: initial payoff (${init.payoff}) too close to winThreshold (${cfg.winThreshold})`
+      );
+      assert.ok(
+        cfg.strongWinThreshold > cfg.winThreshold,
+        `${c.name}: strongWinThreshold must exceed winThreshold`
+      );
+      assert.ok(
+        c.openingMessage.trim().length > 20,
+        `${c.name}: missing opening message`
+      );
+      assert.ok(
+        c.hiddenBrief.winsThemOver.length >= 2 &&
+          c.hiddenBrief.putsThemOff.length >= 2,
+        `${c.name}: hiddenBrief must list >=2 winsThemOver and putsThemOff`
+      );
+    }
+  }
+
+  console.log(
+    `✓ Registry audit passed (${scenarios.length} scenarios, ${totalCharacters} calibrated characters)`
+  );
+}
+
 const maya = negotiationScenario.characters[0];
 const tariq = negotiationScenario.characters[1];
 
 runMathAssertions();
+runScenarioRegistryAudit();
 
 // PATH A: Disciplined Negotiation -> WIN
 const pathA = runSimulation(

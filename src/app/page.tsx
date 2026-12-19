@@ -1,6 +1,6 @@
 import { Cpu, Eye, MessageSquare } from "lucide-react";
 import { getAllPublicScenarios } from "@/data/scenarios";
-import { ScenarioCard } from "@/components/ScenarioCard";
+import { ScenarioPicker } from "@/components/ScenarioPicker";
 
 export default function HomePage() {
   const scenarios = getAllPublicScenarios();
@@ -40,12 +40,8 @@ export default function HomePage() {
         </div>
       </header>
 
-      {/* Scenario Grid */}
-      <div className="mt-12 space-y-6">
-        {scenarios.map((scenario) => (
-          <ScenarioCard key={scenario.id} scenario={scenario} />
-        ))}
-      </div>
+      {/* Interactive Scenario & Character Picker */}
+      <ScenarioPicker scenarios={scenarios} />
     </main>
   );
 }

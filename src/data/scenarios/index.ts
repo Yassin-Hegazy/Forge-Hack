@@ -4,14 +4,24 @@ import type {
   PublicScenario,
   Scenario,
 } from "@/lib/types";
+import { hardConversationScenario } from "./hard-conversation";
+import { jobInterviewScenario } from "./job-interview";
+import { meetingSomeoneScenario } from "./meeting-someone";
 import { negotiationScenario } from "./negotiation";
+import { networkingScenario } from "./networking";
 
 /**
  * Central scenario registry.
  * Adding a new scenario or character requires only adding a data file
  * and listing it here — zero engine, API, or UI code changes.
  */
-export const SCENARIOS: readonly Scenario[] = [negotiationScenario];
+export const SCENARIOS: readonly Scenario[] = [
+  negotiationScenario,
+  jobInterviewScenario,
+  meetingSomeoneScenario,
+  hardConversationScenario,
+  networkingScenario,
+];
 
 export function getAllScenarios(): readonly Scenario[] {
   return SCENARIOS;
