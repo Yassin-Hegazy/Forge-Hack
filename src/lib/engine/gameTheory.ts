@@ -131,9 +131,17 @@ function saturationFactor(currentValue: number): number {
  * you the next topic every time: only genuine interest, or a probe / check,
  * earns a question. Otherwise keeping the conversation going is the user's job.
  */
-export function shouldAskBack(action: CharacterAction, state: MoodState, outcome: OutcomeStatus): boolean {
+export function shouldAskBack(
+  action: CharacterAction,
+  state: MoodState,
+  outcome: OutcomeStatus,
+  leadsConversation = false
+): boolean {
   if (outcome !== "ONGOING") return false;
   if (action === "PROBE" || action === "DEESCALATE_TEST") return true;
+  // Someone who runs the conversation (interviewer, recruiter, negotiator)
+  // doesn't go quiet when unconvinced: they ask for what they need.
+  if (leadsConversation) return true;
   if (action === "WARN_CLOCK" || action === "HOLD_FIRM") return false;
   if (action === "LEAN_IN") return state.interest >= 55;
   if (action === "SMALL_CONCESSION") return state.interest >= 65;
@@ -156,7 +164,8 @@ export function buildCharacterDirective(
   state: MoodState,
   outcome: OutcomeStatus,
   outcomeLabel?: string,
-  awkwardness?: number
+  awkwardness?: number,
+  leadsConversation = false
 ): string {
   const stanceTone: Record<Stance, string> = {
     GUARDED:
@@ -192,18 +201,12 @@ export function buildCharacterDirective(
       "Make it clear your time or patience is almost up and ask them to get to the point.",
     DEESCALATE_TEST:
       "Call out the friction calmly and watch if they acknowledge it or double down.",
-    CLOSE_STRONG_WIN: outcomeLabel
-      ? `Conclude the conversation now with this outcome: "${outcomeLabel}".`
-      : "Conclude the conversation now with your strongest yes / best offer.",
-    CLOSE_WIN: outcomeLabel
-      ? `Conclude the conversation now with this outcome: "${outcomeLabel}".`
-      : "Conclude the conversation now with a clear agreement / offer.",
-    CLOSE_PARTIAL: outcomeLabel
-      ? `Wrap up the conversation now with this outcome: "${outcomeLabel}".`
-      : "Wrap up now by saying you need time to think or suggesting a light follow-up.",
-    WALK_AWAY: outcomeLabel
-      ? `End the conversation immediately with this outcome: "${outcomeLabel}".`
-      : "End the conversation immediately and politely disengage.",
+    CLOSE_STRONG_WIN:
+      "Conclude the conversation now with your strongest yes / best offer.",
+    CLOSE_WIN: "Conclude the conversation now with a clear agreement / offer.",
+    CLOSE_PARTIAL:
+      "Wrap up now without a real commitment: a tentative follow-up or a polite brush-off.",
+    WALK_AWAY: "End the conversation now and disengage. Don't leave the door open.",
   };
 
   const statusLine =
@@ -216,9 +219,16 @@ export function buildCharacterDirective(
     statusLine,
     `Stance: ${stanceTone[stance]}`,
     `Your move now: ${action} — ${actionCue[action]}`,
+    ...(outcomeLabel && outcome !== "ONGOING"
+      ? [
+          `How it ends (private note, not words to say): ${outcomeLabel}. Show this ending the way a real person would, in your own everyday words. Never read this note out or use its wording.`,
+        ]
+      : []),
     lengthRule(state, outcome),
-    shouldAskBack(action, state, outcome)
-      ? `Question back: you may ask ONE question back.`
+    shouldAskBack(action, state, outcome, leadsConversation)
+      ? leadsConversation && (action === "HOLD_FIRM" || action === "WARN_CLOCK")
+        ? `Question back: you run this conversation, so ask ONE pointed question for the specific thing you still need. Don't give anything away.`
+        : `Question back: you may ask ONE question back.`
       : `Question back: do NOT ask them anything this time. Answer and stop; it's their job to keep it going.`,
     ...toneRules(state, outcome, awkwardness),
   ].join("\n");
@@ -816,7 +826,8 @@ export function stepEngine(
     newState,
     outcome,
     outcomeLabel,
-    judgeEval.awkwardness ?? meta.awkwardness
+    judgeEval.awkwardness ?? meta.awkwardness,
+    config.leadsConversation
   );
 
   const nextRecentMoves = [...meta.recentMoves, move].slice(-RECENT_MOVES_LIMIT);
@@ -855,6 +866,6 @@ export function stepEngine(
     triggeredFracture,
     fractureType: openedType && triggeredFracture ? openedType : undefined,
     outcomeLabel,
-    askBack: shouldAskBack(characterAction, newState, outcome),
+    askBack: shouldAskBack(characterAction, newState, outcome, config.leadsConversation),
   };
 }

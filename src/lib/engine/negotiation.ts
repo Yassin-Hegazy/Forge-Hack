@@ -357,7 +357,7 @@ export function stepWithNegotiation(
         : `Numbers you may say: ${offerText}.`;
 
   const directive = [
-    buildCharacterDirective(stance, action, s, outcome, label, evaluation.awkwardness ?? meta.awkwardness),
+    buildCharacterDirective(stance, action, s, outcome, label, evaluation.awkwardness ?? meta.awkwardness, config.leadsConversation),
     numbersLine,
     `Never mention any other amount, a range, a budget, or a limit. Don't repeat the other person's figures back; call it "your number".`,
   ].join("\n");
@@ -368,7 +368,7 @@ export function stepWithNegotiation(
     stance,
     characterAction: action,
     directive,
-    askBack: shouldAskBack(action, s, outcome),
+    askBack: shouldAskBack(action, s, outcome, config.leadsConversation),
     outcomeLabel: label ?? r.outcomeLabel,
     ruleTrace: [...r.ruleTrace, ...trace],
     nextMeta: { ...r.nextMeta, previousStance: stance, nego },

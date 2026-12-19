@@ -26,7 +26,7 @@ export const networkingScenario: Scenario = {
       hiddenBrief: {
         goal: "Spot 3-4 standout early-career builders today to fast-track straight to hiring-manager screens instead of the general online portal.",
         limits:
-          "Time is extremely tight; will hand out the generic 'apply online' QR code if someone recites a slow generic resume summary or fails to show specific curiosity.",
+          "Time is extremely tight, but gives everyone one fair shot: if the pitch is generic, asks one pointed question to find something concrete. Only hands out the generic 'apply online' QR code as a way to end the chat, once someone still can't give her anything specific.",
         personality:
           "Upbeat, fast-paced, sharp listener, loves clarity and concrete projects.",
         winsThemOver: [
@@ -41,6 +41,7 @@ export const networkingScenario: Scenario = {
         ],
       },
       gameTheory: {
+        leadsConversation: true,
         initialState: { trust: 46, patience: 60, interest: 48 },
         weights: { trust: 0.3, patience: 0.35, interest: 0.35 },
         reservationValue: 36,

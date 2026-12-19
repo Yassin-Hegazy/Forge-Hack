@@ -33,7 +33,14 @@ export function buildCharacterMessages(params: {
     `Personality & voice: ${brief.personality}`,
     ``,
     `HOW REAL PEOPLE ACT (most important):`,
-    `- You're a real person with your own things going on. You are NOT trying to make a friend or keep this conversation alive; that's their job.`,
+    ...(character.gameTheory.leadsConversation
+      ? [
+          `- You're a real person doing your job. You run this conversation: when something is vague, you ask for the specific thing you need instead of going quiet. You are NOT trying to make a friend.`,
+        ]
+      : [
+          `- You're a real person with your own things going on. You are NOT trying to make a friend or keep this conversation alive; that's their job.`,
+        ]),
+    `- Don't repeat yourself. If you already said something, move on or say it differently.`,
     `- Polite, but not eager. No gushing, no "that's so cool!", no compliments unless something genuinely impressed you.`,
     `- You don't over-share or volunteer topics. You react to what they actually said, at the length and with the questions the scene state allows.`,
     ``,
@@ -107,7 +114,26 @@ export function checkCharacterReply(
   if (!CLOSE_ACTIONS.has(engineResult.characterAction) && hasClosingLanguage(reply)) {
     problems.push("it agreed or closed the deal, but your move is not a close");
   }
+  if (engineResult.outcomeLabel && readsOutLabel(reply, engineResult.outcomeLabel)) {
+    problems.push("it read out the private ending note; say the ending in your own words");
+  }
   return problems;
+}
+
+/**
+ * True when a reply quotes the private outcome label (or a long piece of it)
+ * instead of acting it out. Labels are written like headlines
+ * ("Polite Brush-Off — Pointed to Online Careers QR Code"), so a verbatim
+ * segment of 3+ words is never natural speech.
+ */
+export function readsOutLabel(reply: string, label: string): boolean {
+  const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9%$ ]+/g, " ").replace(/\s+/g, " ").trim();
+  const text = norm(reply);
+  return label
+    .split(/[—–:(),;]| - /)
+    .map(norm)
+    .filter((seg) => seg.split(" ").length >= 3)
+    .some((seg) => text.includes(seg));
 }
 
 /**
@@ -118,17 +144,16 @@ export function mockCharacterReply(
   character: CharacterProfile,
   engineResult: EngineStepResult
 ): string {
-  const labels = character.outcomeLabels;
 
   switch (engineResult.characterAction) {
     case "CLOSE_STRONG_WIN":
-      return `Honestly, you handled this better than almost anyone I've spoken with lately. You made a clear, credible case, so let's lock this in — ${engineResult.outcomeLabel ?? labels.strongWin}. I'll get the updated paperwork over to you right away.`;
+      return `Honestly, you handled this better than almost anyone I've spoken with lately. You made a clear, credible case, so let's lock this in. I'll follow up with the details right away.`;
     case "CLOSE_WIN":
-      return `Fair point — you've backed this up solidly and I'd really like to bring this over the line with you. Let's move forward with ${engineResult.outcomeLabel ?? labels.win}. Does that feel good to you?`;
+      return `Fair point, you've backed that up. Okay, let's move forward. I'll send you the next steps.`;
     case "CLOSE_PARTIAL":
-      return `I need to run to my next meeting, so let's pause here. I'm not completely there yet, so for now it's ${engineResult.outcomeLabel ?? labels.partial}, and we can reconnect once I've had a chance to review.`;
+      return `I need to run, so let's leave it there for now. I'm not completely there yet, but we can pick this up another time.`;
     case "WALK_AWAY":
-      return `Look, I appreciate you taking the time, but I don't think we're aligned enough to make this work. I'm going to call it here — ${engineResult.outcomeLabel ?? labels.loss}. Wishing you the best going forward.`;
+      return `Look, I appreciate you taking the time, but I don't think this is going to work. I'm going to call it here. Best of luck.`;
     case "DEESCALATE_TEST":
       return `Whoa, hold on — that felt pretty sharp, and it's making me second-guess where we stand. Before we go any further, can we reset and talk through what you're actually aiming for here?`;
     case "WARN_CLOCK":

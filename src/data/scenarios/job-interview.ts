@@ -41,6 +41,7 @@ export const jobInterviewScenario: Scenario = {
         ],
       },
       gameTheory: {
+        leadsConversation: true,
         initialState: { trust: 50, patience: 72, interest: 54 },
         weights: { trust: 0.4, patience: 0.25, interest: 0.35 },
         reservationValue: 36,
@@ -96,6 +97,7 @@ export const jobInterviewScenario: Scenario = {
         ],
       },
       gameTheory: {
+        leadsConversation: true,
         initialState: { trust: 42, patience: 62, interest: 48 },
         weights: { trust: 0.5, patience: 0.2, interest: 0.3 },
         reservationValue: 38,

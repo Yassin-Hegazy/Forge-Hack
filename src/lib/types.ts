@@ -226,6 +226,12 @@ export interface GameTheoryConfig {
   lossAversionMultiplier: number;
   /** Penalise CONCESSION on turn 1 (negotiation only: conceding before framing signals low leverage). */
   earlyConcessionPenalty?: boolean;
+  /**
+   * This person runs the conversation (interviewer, recruiter, negotiator): when
+   * they're unconvinced they ask a pointed question instead of going quiet.
+   * Peers and strangers leave it to the user to carry the conversation.
+   */
+  leadsConversation?: boolean;
   /** Character-specific move multipliers (e.g. { EVIDENCE: 1.3, VAGUE: 1.4 }). */
   tacticModifiers?: Partial<Record<StrategicMove, number>>;
   /** Minimum turns before WIN / STRONG_WIN can trigger. */

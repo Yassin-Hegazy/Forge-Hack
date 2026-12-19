@@ -42,6 +42,7 @@ export const negotiationScenario: Scenario = {
         ],
       },
       gameTheory: {
+        leadsConversation: true,
         initialState: { trust: 48, patience: 68, interest: 54 },
         weights: { trust: 0.45, patience: 0.25, interest: 0.3 },
         reservationValue: 38,
@@ -105,6 +106,7 @@ export const negotiationScenario: Scenario = {
         ],
       },
       gameTheory: {
+        leadsConversation: true,
         initialState: { trust: 44, patience: 62, interest: 56 },
         weights: { trust: 0.4, patience: 0.25, interest: 0.35 },
         reservationValue: 40,

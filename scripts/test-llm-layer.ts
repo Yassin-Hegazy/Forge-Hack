@@ -10,7 +10,7 @@ import { createInitialEngineState, stepEngine } from "../src/lib/engine/gameTheo
 import { buildEvaluation, buildJudgeMessages, parseJudgeOutput, verifyAsk } from "../src/lib/llm/judge";
 import { deriveMove, deriveTrustBasis, scoreChecklist } from "../src/lib/engine/behaviours";
 import { initNego, stepWithNegotiation } from "../src/lib/engine/negotiation";
-import { buildCharacterMessages, checkCharacterReply, stripTrailingQuestions } from "../src/lib/llm/character";
+import { buildCharacterMessages, checkCharacterReply, mockCharacterReply, readsOutLabel, stripTrailingQuestions } from "../src/lib/llm/character";
 import { extractFigures, redactFigures, scrubDisallowedFigures } from "../src/lib/llm/figures";
 import { POST } from "../src/app/api/turn/route";
 import { POST as transcribePOST } from "../src/app/api/transcribe/route";
@@ -414,6 +414,28 @@ async function main() {
   const neutralDirective = buildCharacterDirective("GUARDED", "HOLD_FIRM", { trust: 50, patience: 60, interest: 40 }, "ONGOING");
   assert.ok(neutralDirective.includes("do NOT ask them anything"));
   assert.ok(neutralDirective.includes("one short sentence"));
+
+  // 11b. People who run the conversation ask for what they need; endings stay private
+  assert.equal(shouldAskBack("HOLD_FIRM", { trust: 45, patience: 60, interest: 45 }, "ONGOING", true), true, "A recruiter probes instead of going quiet");
+  assert.equal(shouldAskBack("HOLD_FIRM", { trust: 45, patience: 60, interest: 45 }, "WIN", true), false, "No questions on the final reply");
+  const leaderDirective = buildCharacterDirective("GUARDED", "HOLD_FIRM", { trust: 45, patience: 60, interest: 45 }, "ONGOING", undefined, 0, true);
+  assert.ok(leaderDirective.includes("ONE pointed question"));
+  const rachel = getCharacterProfile("networking", "rachel-kim")?.character;
+  assert.ok(rachel?.gameTheory.leadsConversation, "Rachel leads the conversation");
+  const qrLabel = "Polite Brush-Off — Pointed to Online Careers QR Code";
+  const endDirective = buildCharacterDirective("CLOSING_PARTIAL", "CLOSE_PARTIAL", { trust: 45, patience: 30, interest: 40 }, "PARTIAL", qrLabel);
+  assert.ok(endDirective.includes("not words to say"), "The ending is a private note");
+  assert.ok(!endDirective.includes("with this outcome"), "No instruction to say the label");
+  assert.ok(readsOutLabel("Okay — Polite Brush-Off, pointed to online careers QR code. Bye!", qrLabel));
+  assert.ok(!readsOutLabel("I've got to keep the line moving. Scan this QR code and apply online, okay?", qrLabel), "Acting it out is fine");
+  const labelBreach = checkCharacterReply("This is a polite brush-off. Here's the QR code.", {
+    character: rachel!, messages: [], engineResult: { outcomeLabel: qrLabel, characterAction: "CLOSE_PARTIAL", directive: endDirective } as never,
+  });
+  assert.ok(labelBreach.some((p) => p.includes("ending note")), "Post-check catches the read-out label");
+  for (const action of ["CLOSE_STRONG_WIN", "CLOSE_WIN", "CLOSE_PARTIAL", "WALK_AWAY"] as const) {
+    const reply = mockCharacterReply(rachel!, { characterAction: action, outcomeLabel: qrLabel } as never);
+    assert.ok(!readsOutLabel(reply, qrLabel), `Template for ${action} doesn't read out the label`);
+  }
 
   // 12. Silence: reading time never counts; voice gets awkward at 4s, typing at 10s
   const msg = "Oh hey, go ahead and take that chair, nobody is sitting there."; // 12 words
