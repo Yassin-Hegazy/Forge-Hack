@@ -87,12 +87,13 @@ export async function POST(request: Request) {
     );
   }
 
-  const { character } = lookup;
+  const { character, scenario } = lookup;
 
   try {
     // 1. JUDGE LLM CALL — scores the user's latest reply against the hidden brief
     const { evaluation, provider: judgeProvider } = await evaluateUserTurn({
       character,
+      category: scenario.category,
       currentState,
       messages,
     });
@@ -145,6 +146,8 @@ export async function POST(request: Request) {
       repairedTrust: engineResult.repairedTrust,
       triggeredFracture: engineResult.triggeredFracture,
       judgeFallbackUsed: evaluation.fallbackUsed,
+      behaviours: evaluation.behaviours,
+      betterReply: evaluation.betterReply,
     };
 
     return NextResponse.json({

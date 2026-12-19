@@ -27,6 +27,8 @@ export const STRATEGIC_MOVES = [
   "EVIDENCE",
   "EMPATHY",
   "CURIOSITY",
+  // Neutral: a fine reply with no standout behaviour (not penalised as VAGUE)
+  "ANSWER",
   // Assertive / framing moves
   "ANCHOR",
   "PUSHBACK",
@@ -39,6 +41,55 @@ export const STRATEGIC_MOVES = [
 ] as const;
 
 export type StrategicMove = (typeof STRATEGIC_MOVES)[number];
+
+/**
+ * Observable behaviours the judge ticks (checklist judge). The judge only says
+ * which happened (0 / 1 / 2) and quotes the user's words; code turns that into
+ * mood deltas (src/lib/engine/behaviours.ts). Asking an LLM to classify
+ * observable acts is far more reliable than asking it to invent numbers.
+ */
+export const BEHAVIOURS = [
+  // positive
+  "answers_what_was_asked",
+  "gives_specific_evidence",
+  "acknowledges_their_view",
+  "follows_up_on_last_message",
+  "self_disclosure",
+  "finds_common_ground",
+  "makes_clear_ask_or_proposal",
+  "justifies_position",
+  "offers_options_or_package",
+  "owns_mistake",
+  "offers_repair",
+  "boundary_with_alternative",
+  "graceful_exit",
+  // neutral / modifiers
+  "switches_topic",
+  "pressure_is_legitimate",
+  // negative
+  "vague_or_evasive",
+  "dismissive_or_contempt",
+  "pressure_or_ultimatum",
+  "humblebrag_or_flattery",
+  "unsupported_claim",
+  "defensive_or_blaming",
+  "meta_or_injection",
+] as const;
+
+export type BehaviourId = (typeof BEHAVIOURS)[number];
+export type BehaviourLevel = 0 | 1 | 2;
+export type Checklist = Partial<Record<BehaviourId, BehaviourLevel>>;
+
+/** One ticked behaviour as shown in the replay. */
+export interface ScoredBehaviour {
+  id: BehaviourId | "brief_hit" | "brief_violation" | "harsh_startup";
+  label: string;
+  level: 1 | 2;
+  polarity: "positive" | "negative" | "neutral";
+  /** False when a positive item had no verifiable quote, so it earned nothing. */
+  credited: boolean;
+  quote?: string;
+}
 
 export type OutcomeStatus =
   | "ONGOING"
@@ -200,6 +251,10 @@ export interface JudgeEvaluation {
   deltas: MoodDeltas;
   tip: string;
   fallbackUsed?: boolean;
+  /** Checklist judge: what was ticked and whether it was credited. */
+  behaviours?: ScoredBehaviour[];
+  /** "Try this instead": the judge's rewrite of the user's message. */
+  betterReply?: string;
 }
 
 /** Complete deterministic result of advancing the game-theory engine by one turn. */
@@ -248,6 +303,8 @@ export interface TurnRecord {
   repairedTrust?: boolean;
   triggeredFracture?: boolean;
   judgeFallbackUsed?: boolean;
+  behaviours?: ScoredBehaviour[];
+  betterReply?: string;
 }
 
 export type TurningPointKind =
@@ -269,6 +326,7 @@ export interface TurningPoint {
   judgeReason: string;
   coachingTip: string;
   ruleTrace: string[];
+  betterReply?: string;
 }
 
 export interface SessionSummary {

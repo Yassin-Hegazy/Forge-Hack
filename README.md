@@ -22,11 +22,19 @@ User sends reply (Turn t)
         ▼
 POST /api/turn (Next.js App Router — stateless, keys strictly server-side)
   │
-  ├─ 1. JUDGE LLM (Groq GPT-OSS 120B, JSON mode, temp 0)
-  │      Evaluates ONLY the latest user message against the server-only hiddenBrief.
-  │      Generates `reason` BEFORE numbers to curb score drift; validated via Zod
-  │      with automatic safe fallback if JSON is ever malformed.
-  │      Outputs: { reason, move (1 of 10 tactics), trust, patience, interest, tip }
+  ├─ 0. INJECTION PRE-FILTER (regex, zero tokens) flags "ignore previous...", "trust +20", etc.
+  │
+  ├─ 1. CHECKLIST JUDGE (Groq GPT-OSS 120B, JSON mode, temp 0)
+  │      Judges ONLY the latest user message, from the character's point of view,
+  │      against the server-only hiddenBrief. It does NOT invent mood numbers: it ticks
+  │      ~22 observable behaviours (0/1/2), quoting the user's exact words as proof,
+  │      plus which "wins them over / puts them off" items were hit, a tip and a
+  │      "Try this instead" rewrite. Validated via Zod with a neutral fallback.
+  │
+  ├─ 1b. SCORING (Pure TypeScript — src/lib/engine/behaviours.ts)
+  │      No exact quote, no credit. Per-scenario weights turn ticked behaviours into
+  │      trust/patience/interest deltas (capped per turn); the move label is derived
+  │      from what was credited, so the label can never contradict the score.
   │
   ├─ 2. DETERMINISTIC ENGINE (Pure TypeScript — src/lib/engine/gameTheory.ts)
   │      7-step state transition (zero LLM involvement):
@@ -134,6 +142,13 @@ npm run sim
 
 # Test Judge Zod parsing, malformed-JSON fallback safety, and /api/turn mock pipeline
 npm run test:llm
+
+# Balance: strong / generic / weak scripted players vs all 10 characters
+# (targets: strong wins by turn 6, generic doesn't win, weak gets walked away from)
+npm run balance
+
+# Judge reliability against the real model (needs your key in .env.local; ~25 calls)
+npm run judge:consistency
 
 # TypeScript strict check & Next.js production build
 npm run typecheck

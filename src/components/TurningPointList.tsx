@@ -9,6 +9,7 @@ import {
   Lightbulb,
 } from "lucide-react";
 import type { MoodAxis, TurningPoint } from "@/lib/types";
+import { TryInstead } from "./BehaviourChips";
 
 interface TurningPointListProps {
   turningPoints: TurningPoint[];
@@ -113,7 +114,7 @@ export function TurningPointList({
                   }`}
                 >
                   {tp.payoffDelta >= 0 ? "+" : ""}
-                  {tp.payoffDelta.toFixed(1)} U
+                  {tp.payoffDelta.toFixed(1)}
                 </span>
               </div>
 
@@ -165,6 +166,12 @@ export function TurningPointList({
                 <div className="mt-2.5 flex items-start gap-1.5 text-xs text-violet-300">
                   <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>{tp.coachingTip}</span>
+                </div>
+              )}
+
+              {tp.betterReply && tp.kind !== "BREAKTHROUGH" && tp.kind !== "RECOVERY" && (
+                <div className="mt-2.5">
+                  <TryInstead text={tp.betterReply} />
                 </div>
               )}
             </button>

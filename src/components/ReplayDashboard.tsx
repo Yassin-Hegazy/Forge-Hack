@@ -18,6 +18,7 @@ import type {
   PublicScenario,
   TurnRecord,
 } from "@/lib/types";
+import { BehaviourChips, TryInstead } from "./BehaviourChips";
 import { MoodChart } from "./MoodChart";
 import { TurningPointList } from "./TurningPointList";
 
@@ -326,6 +327,9 @@ export function ReplayDashboard({
                         )}
                       </div>
                     )}
+
+                    <BehaviourChips behaviours={t.behaviours} />
+                    <TryInstead text={t.betterReply} />
 
                     {/* Exact Game-Theory Rule Trace */}
                     {t.ruleTrace.length > 0 && (

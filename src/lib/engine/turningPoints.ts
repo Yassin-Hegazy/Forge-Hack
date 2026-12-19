@@ -35,6 +35,7 @@ function toTurningPoint(
     judgeReason: turn.judgeReason ?? "",
     coachingTip: turn.coachingTip ?? "",
     ruleTrace: turn.ruleTrace,
+    betterReply: turn.betterReply,
   };
 }
 
