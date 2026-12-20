@@ -86,6 +86,26 @@ renders the Recharts Mood Trajectory + Turning Points + Engine Rule Trace.
 
 ---
 
+## Grounded in an Organizational Behavior Course
+
+ActAKT's coaching layer is built on the HROB 502 Organizational Behavior lecture notes. Those notes are the single source of truth for every course concept: each one lives in [`src/data/ob/concepts.ts`](src/data/ob/concepts.ts) with the lecture and slide it comes from, and the replay cites that slide wherever the concept appears.
+
+| Course concept | Lecture | Where it shows up |
+|---|---|---|
+| Attribution theory, fundamental attribution error | L5, slides 10–17 | The judge credits asking about the situation before judging, and flags blaming the person ("you're careless"). Both count most in hard conversations. |
+| Self-serving bias | L5, slide 18 | Blaming your past failures on others is flagged; it costs most in interviews. |
+| Anchoring bias | L5, slides 37–38 | Your first justified number raises their hidden ceiling, and the pre-chat card asks for your target and walk-away first, as the lecture advises. |
+| First impressions in the interview | L5, slide 24 | The replay shows how your first answer set the tone. |
+| Communication style (six dimensions) and style fit | L9, slide 7 | The replay estimates your style from what the judge credited and compares it with the character's, with advice on adapting. |
+| Active listening, third story technique | L9, slide 29 | The judge credits summarising their point and checking it, and describing the problem as a shared situation. |
+| Emotional intelligence | L6, slides 30–31 | The judge credits naming your own feeling calmly and noticing theirs; reading their face is the "detect emotions in others" part. |
+| Emotional labour (surface acting) | L6, slides 21–25 | Hard characters keep a poker face, and the replay compares what they felt with what their face showed. |
+| Affective events theory, positivity offset | L6, slides 12, 27–29 | Every message is an event that shifts the hidden mood, and missteps cost more than good moves earn. |
+
+The judge still only scores observable behaviour with a verbatim quote; plain code turns those scores into course concepts, so the labels are as checkable as the rest of the scoring.
+
+---
+
 ## The Debrief: Where Skill Is Earned
 
 Practice without feedback raised confidence while skill dropped in a 2026 RCT (CARE, d = −0.52), so the end of a session is built to earn *accurate* confidence:

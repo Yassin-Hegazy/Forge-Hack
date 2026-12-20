@@ -63,6 +63,11 @@ export const BEHAVIOURS = [
   "offers_repair",
   "boundary_with_alternative",
   "graceful_exit",
+  // positive, from the OB course (lecture notes are the source of truth)
+  "situational_inquiry",
+  "summarizes_their_point",
+  "third_story_framing",
+  "emotional_awareness",
   // neutral / modifiers
   "switches_topic",
   "pressure_is_legitimate",
@@ -75,6 +80,9 @@ export const BEHAVIOURS = [
   "defensive_or_blaming",
   "contradicts_earlier_claim",
   "meta_or_injection",
+  // negative, from the OB course
+  "internal_attribution",
+  "self_serving_blame",
 ] as const;
 
 export type BehaviourId = (typeof BEHAVIOURS)[number];

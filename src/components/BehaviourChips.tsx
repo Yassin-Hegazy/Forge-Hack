@@ -1,6 +1,7 @@
 "use client";
 
 import type { ScoredBehaviour } from "@/lib/types";
+import { BEHAVIOUR_CONCEPT, OB_CONCEPTS, shortSource } from "@/data/ob/concepts";
 
 /**
  * "What landed / what cost you": the behaviours the judge ticked for a turn.
@@ -18,9 +19,9 @@ export function BehaviourChips({ behaviours }: { behaviours?: ScoredBehaviour[] 
     const style = !b.credited
       ? "border-ink bg-white text-muted-2 line-through"
       : b.polarity === "positive"
-        ? "border-ink bg-good-tint text-good-text"
+        ? "border-ink bg-good-tint text-ink"
         : b.polarity === "negative"
-          ? "border-ink bg-bad-tint text-bad-text"
+          ? "border-ink bg-bad-tint text-ink"
           : "border-ink bg-white text-ink-2";
     const title = !b.credited
       ? "Noticed, but not credited: no exact quote from your message backed it up"
@@ -31,10 +32,15 @@ export function BehaviourChips({ behaviours }: { behaviours?: ScoredBehaviour[] 
       <span
         key={`${b.id}-${i}`}
         title={title}
-        className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] ${style}`}
+        className={`inline-flex items-center rounded-full border-2 px-2 py-0.5 text-[11px] font-medium ${style}`}
       >
         {b.label}
         {b.level === 2 && b.credited ? " ×2" : ""}
+        {BEHAVIOUR_CONCEPT[b.id] && (
+          <span className="ml-1 rounded border border-ink bg-white px-1 font-mono text-[10px] text-ink" title={`${OB_CONCEPTS[BEHAVIOUR_CONCEPT[b.id]!].term} (${OB_CONCEPTS[BEHAVIOUR_CONCEPT[b.id]!].source})`}>
+            {shortSource(BEHAVIOUR_CONCEPT[b.id]!)}
+          </span>
+        )}
       </span>
     );
   };

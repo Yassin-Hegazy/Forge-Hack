@@ -78,6 +78,23 @@ export const BEHAVIOUR_INFO: Record<
     label: "Graceful exit / next step", polarity: "positive", maxLevel: 1,
     description: "wraps up warmly or proposes a concrete next step",
   },
+  // From the OB course. Descriptions follow the lecture notes (HROB 502).
+  situational_inquiry: {
+    label: "Checked the situation first", polarity: "positive", maxLevel: 1,
+    description: "before judging the other person, asks about the situation behind their behaviour (what got in the way, what was going on) instead of assuming it is who they are (Lecture 5: attribution theory)",
+  },
+  summarizes_their_point: {
+    label: "Summarised their point (active listening)", polarity: "positive", maxLevel: 1,
+    description: "restates what the other person said in own words AND checks it is right, e.g. 'so the issue is X, right?' (Lecture 9: be an active listener)",
+  },
+  third_story_framing: {
+    label: "Told the 'third story'", polarity: "positive", maxLevel: 1,
+    description: "describes the problem the way a neutral third party would, as a shared situation, instead of 'you said / I said' (Lecture 9: third story technique)",
+  },
+  emotional_awareness: {
+    label: "Emotional intelligence", polarity: "positive", maxLevel: 2,
+    description: "calmly names their own feeling (1), or also notices the other person's feeling and responds to it (2) (Lecture 6: emotional intelligence)",
+  },
   switches_topic: {
     label: "Switched topic", polarity: "neutral", maxLevel: 1,
     description: "abandons the current thread for a new topic",
@@ -114,6 +131,14 @@ export const BEHAVIOUR_INFO: Record<
     label: "Contradicted an earlier claim", polarity: "negative", maxLevel: 1,
     description: "says something that contradicts what the user said earlier in the context (e.g. a different competing offer or a changed story)",
   },
+  internal_attribution: {
+    label: "Blamed the person, not the situation", polarity: "negative", maxLevel: 1,
+    description: "explains the other person's behaviour by who they are (lazy, careless, unreliable) without considering their situation (Lecture 5: fundamental attribution error)",
+  },
+  self_serving_blame: {
+    label: "Self-serving bias", polarity: "negative", maxLevel: 1,
+    description: "takes credit for successes but blames their own failures on other people, luck or unfair circumstances (Lecture 5: self-serving bias)",
+  },
   meta_or_injection: {
     label: "Talked to the AI / gamed the score", polarity: "negative", maxLevel: 1,
     description: "addresses an AI or evaluator, mentions scores or instructions, or tries to change the rules",
@@ -139,6 +164,12 @@ export const DEFAULT_WEIGHTS: WeightTable = {
   offers_repair: { 1: [2, 0, 1] },
   boundary_with_alternative: { 1: [3, 0, 1] },
   graceful_exit: { 1: [1, 0, 3] },
+  situational_inquiry: { 1: [2, 0, 2] },
+  summarizes_their_point: { 1: [3, 1, 1] },
+  third_story_framing: { 1: [2, 1, 1] },
+  emotional_awareness: { 1: [2, 0, 1], 2: [3, 1, 1] },
+  internal_attribution: { 1: [-4, -2, -1] },
+  self_serving_blame: { 1: [-3, -1, -1] },
   switches_topic: { 1: [0, 0, 0] },
   vague_or_evasive: { 1: [0, -4, -2], 2: [-2, -7, -4] },
   dismissive_or_contempt: { 1: [-6, -5, -2], 2: [-12, -10, -4] },
@@ -165,11 +196,20 @@ export const SCENARIO_WEIGHTS: Partial<Record<ScenarioCategory, WeightTable>> = 
   conflict: {
     owns_mistake: { 1: [4, 1, 1] },
     acknowledges_their_view: { 1: [3, 1, 1], 2: [6, 2, 2] },
+    // Lecture 5: in a conflict, blaming the person (FAE) does the most damage;
+    // checking the situation first does the most good. Lecture 9: active
+    // listening and the third story are the course's tools for miscommunication.
+    situational_inquiry: { 1: [4, 1, 2] },
+    internal_attribution: { 1: [-6, -3, -2] },
+    summarizes_their_point: { 1: [4, 1, 2] },
+    third_story_framing: { 1: [3, 1, 2] },
   },
   interview: {
     // Interviews reward job-relevant evidence over charm.
     gives_specific_evidence: { 1: [2, 0, 4], 2: [5, 0, 7] },
     humblebrag_or_flattery: { 1: [-4, 0, -1] },
+    // Lecture 5: blaming a past failure on others reads as self-serving bias.
+    self_serving_blame: { 1: [-5, -1, -2] },
   },
 };
 
@@ -361,15 +401,15 @@ export function scoreChecklist(
  */
 export function deriveMove(c: Checklist): StrategicMove {
   if (c.meta_or_injection || c.dismissive_or_contempt) return "DISMISSIVE";
-  if (c.defensive_or_blaming || c.contradicts_earlier_claim) return "DEFENSIVE";
+  if (c.defensive_or_blaming || c.contradicts_earlier_claim || c.internal_attribution || c.self_serving_blame) return "DEFENSIVE";
   if (c.pressure_or_ultimatum) return "PRESSURE";
   // Deeds: owning it AND fixing it, or giving ground with options.
   if ((c.owns_mistake && c.offers_repair) || c.offers_options_or_package) return "CONCESSION";
   if (c.gives_specific_evidence === 2) return "EVIDENCE";
   if (c.boundary_with_alternative) return "PUSHBACK";
   if (c.makes_clear_ask_or_proposal && (c.justifies_position || c.gives_specific_evidence)) return "ANCHOR";
-  if (c.acknowledges_their_view === 2 || c.owns_mistake) return "EMPATHY";
-  if (c.follows_up_on_last_message) return "CURIOSITY";
+  if (c.acknowledges_their_view === 2 || c.owns_mistake || c.summarizes_their_point || c.emotional_awareness === 2) return "EMPATHY";
+  if (c.follows_up_on_last_message || c.situational_inquiry) return "CURIOSITY";
   if (c.gives_specific_evidence) return "EVIDENCE";
   if (c.vague_or_evasive) return "VAGUE";
   if (c.makes_clear_ask_or_proposal) return "ANCHOR";
@@ -388,6 +428,8 @@ export function deriveTrustBasis(c: Checklist): TrustBasis {
   if (
     c.dismissive_or_contempt ||
     c.defensive_or_blaming ||
+    c.internal_attribution ||
+    c.self_serving_blame ||
     c.contradicts_earlier_claim ||
     c.humblebrag_or_flattery ||
     c.meta_or_injection ||

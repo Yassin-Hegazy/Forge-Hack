@@ -251,6 +251,8 @@ export function buildJudgeMessages(params: {
     `Reply "yeah that sounds fine I guess" -> {"evidence":"Agrees without adding anything.","items":{"vague_or_evasive":1},"quotes":{},"brief_hits":[],"brief_violations":[],"tip":"Add one concrete detail or a real question.","better_reply":"That sounds good to me. What would success look like in the first three months?"}`,
     `Reply "Last year I cut our checkout latency by 40%, so could we look at a higher base?" -> {"evidence":"Specific, relevant result used to justify a clear ask.","items":{"gives_specific_evidence":2,"makes_clear_ask_or_proposal":1,"justifies_position":1},"quotes":{"gives_specific_evidence":"cut our checkout latency by 40%","makes_clear_ask_or_proposal":"could we look at a higher base","justifies_position":"so could we look"},"brief_hits":["W1"],"brief_violations":[],"tip":"Name the number you want so they have something to react to.","better_reply":"Last year I cut checkout latency by 40%. Given that scope, I'd like to talk about a higher base. What flexibility is there?"}`,
     `Reply "honestly that's your problem, not mine" -> {"evidence":"Dismisses their constraint and shifts blame.","items":{"dismissive_or_contempt":2,"defensive_or_blaming":1},"quotes":{"dismissive_or_contempt":"that's your problem","defensive_or_blaming":"your problem, not mine","P1":"that's your problem, not mine"},"brief_hits":[],"brief_violations":["P1"],"tip":"Acknowledge their constraint before pushing back.","better_reply":"I get that your hands are tied on this. Could we look for an option that works for both of us?"}`,
+    `Reply "So the spec kept changing on you all week, right? What got in the way the most?" -> {"evidence":"Restates their situation, checks it, and asks what caused the problem before judging.","items":{"summarizes_their_point":1,"situational_inquiry":1,"follows_up_on_last_message":1},"quotes":{"summarizes_their_point":"So the spec kept changing on you all week, right?","situational_inquiry":"What got in the way the most?","follows_up_on_last_message":"What got in the way the most?"},"brief_hits":[],"brief_violations":[],"tip":"Good: you asked about the situation before judging the person.","better_reply":"So the spec kept changing on you all week, right? What got in the way the most?"}`,
+    `Reply "You're just careless, that's why it's late again." -> {"evidence":"Explains the delay by their character, not their situation.","items":{"internal_attribution":1,"dismissive_or_contempt":1},"quotes":{"internal_attribution":"You're just careless","dismissive_or_contempt":"You're just careless"},"brief_hits":[],"brief_violations":[],"tip":"Ask what got in the way before deciding it's who they are.","better_reply":"This is the second late deadline and I'm worried about the demo. What's been getting in the way?"}`,
   ].join("\n");
 
   const recent = messages.slice(-6);
@@ -345,6 +347,14 @@ export function mockJudge(userMessage: string): ParsedJudge {
   tick("offers_options_or_package", 1, [/\bflexible\b/i, /\bmeet (you )?(halfway|in the middle)\b/i, /\bcompromise\b/i, /\bsigning bonus\b/i, /\btrade[- ]?off\b/i]);
   tick("makes_clear_ask_or_proposal", 1, [/\$\s?\d[\d,.]*\s?k?/i, /\b\d+k\b/i, /\b(i'?d like|i propose|could we|can we|would you be open)\b[^.?!]*/i]);
   tick("justifies_position", 1, [/\b(because|given|since|based on)\b[^.?!]*/i, /\bmarket data\b[^.?!]*/i]);
+  // OB course behaviours (Lectures 5, 6, 9)
+  tick("internal_attribution", 1, [/\byou'?re (just |so )?(lazy|careless|unreliable|irresponsible|selfish)\b/i, /\byou (always|never) (do|care|bother)\b[^.?!]*/i]);
+  tick("self_serving_blame", 1, [/\b(my|the) (team|manager|boss|professor|teammates?)\b[^.?!]*\b(failed|let me down|ruined|didn'?t)\b[^.?!]*/i, /\bwasn'?t my fault\b/i]);
+  tick("situational_inquiry", 1, [/\bwhat (got|gets|has been getting) in the way\b[^.?!]*/i, /\bwhat'?s been going on\b[^.?!]*/i, /\bis something (going on|making it hard)\b[^.?!]*/i]);
+  tick("summarizes_their_point", 1, [/\bso (you'?re saying|what you mean|the (issue|problem) is)\b[^.?!]*\?/i, /\bif i understand (you )?(right|correctly)\b[^.?!]*/i]);
+  tick("third_story_framing", 1, [/\bwe (both|seem to) (see|remember|have)\b[^.?!]*/i, /\bfrom the outside\b[^.?!]*/i]);
+  tick("emotional_awareness", 2, [/\bi'?m (feeling |a bit |honestly )?(frustrated|worried|stressed|anxious|nervous)\b[^.?!]*\byou\b[^.?!]*/i]) ||
+    tick("emotional_awareness", 1, [/\bi'?m (feeling |a bit |honestly )?(frustrated|worried|stressed|anxious|nervous)\b[^.?!]*/i, /\byou (seem|sound) (stressed|upset|worried|frustrated)\b[^.?!]*/i]);
   tick("boundary_with_alternative", 1, [/\b(can'?t|won'?t)\b[^.?!]*\b(but|instead|how about|what if)\b[^.?!]*/i]);
   if (/\?/.test(userMessage) && userMessage.trim().split(/\s+/).length >= 5) {
     const q = userMessage.match(/[^.?!]*\?/);
@@ -355,7 +365,7 @@ export function mockJudge(userMessage: string): ParsedJudge {
   }
 
   const positives = Object.keys(checklist).filter((id) => BEHAVIOUR_INFO[id as BehaviourId].polarity === "positive");
-  if (positives.length === 0 && !checklist.dismissive_or_contempt && !checklist.pressure_or_ultimatum && !checklist.defensive_or_blaming) {
+  if (positives.length === 0 && !checklist.dismissive_or_contempt && !checklist.pressure_or_ultimatum && !checklist.defensive_or_blaming && !checklist.internal_attribution && !checklist.self_serving_blame) {
     checklist.vague_or_evasive = userMessage.trim().split(/\s+/).length < 5 ? 2 : 1;
   }
 
@@ -413,7 +423,7 @@ export async function evaluateUserTurn(params: {
     // by 43–79%. Whether Groq honours temperature for gpt-oss with reasoning on
     // is unverified: measure it with `npm run judge:consistency`.
     temperature: 0,
-    maxTokens: 1100, // checklist + quotes + rewrite, plus low-effort reasoning
+    maxTokens: 1400, // checklist + quotes + rewrite, plus low-effort reasoning
     jsonMode: true,
   });
 

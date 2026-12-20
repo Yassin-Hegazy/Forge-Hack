@@ -31,6 +31,7 @@ import { FaceSvg } from "./CharacterFace";
 import { beatFor, describeFace, expressivenessFor, targetExpression } from "@/lib/face/expression";
 import { lookFor } from "@/lib/face/looks";
 import { TurningPointList } from "./TurningPointList";
+import { OBLensPanel } from "./OBLensPanel";
 
 interface ReplayDashboardProps {
   scenario: PublicScenario;
@@ -323,6 +324,8 @@ export function ReplayDashboard({
         selectedTurn={selectedTurn}
         onSelectTurn={handleSelectTurn}
       />
+
+      <OBLensPanel scenario={scenario} character={character} turns={turns} prediction={prediction} />
 
       {/* Full Turn-by-Turn Engine Breakdown (with Expandable Game-Theory Rule Trace) */}
       <section className="space-y-3">

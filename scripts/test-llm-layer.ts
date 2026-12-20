@@ -7,7 +7,7 @@
 import { strict as assert } from "node:assert";
 import { getCharacterProfile } from "../src/data/scenarios";
 import { createInitialEngineState, stepEngine } from "../src/lib/engine/gameTheory";
-import { buildEvaluation, buildJudgeMessages, parseJudgeOutput, verifyAsk } from "../src/lib/llm/judge";
+import { buildEvaluation, buildJudgeMessages, mockJudge, parseJudgeOutput, verifyAsk } from "../src/lib/llm/judge";
 import { deriveMove, deriveTrustBasis, scoreChecklist } from "../src/lib/engine/behaviours";
 import { initNego, stepWithNegotiation } from "../src/lib/engine/negotiation";
 import { buildCharacterMessages, checkCharacterReply, mockCharacterReply, readsOutLabel, stripTrailingQuestions } from "../src/lib/llm/character";
@@ -21,6 +21,11 @@ import { signState } from "../src/lib/stateToken";
 import { checkRateLimit, resetRateLimit } from "../src/lib/rateLimit";
 import { isFailoverError } from "../src/lib/llm/client";
 import { beatFor, expressivenessFor, faceStateFor, targetExpression } from "../src/lib/face/expression";
+import { BEHAVIOUR_CONCEPT, OB_CONCEPTS } from "../src/data/ob/concepts";
+import { CHARACTER_STYLES } from "../src/data/ob/characterStyles";
+import { compareStyles, conceptSightings, emotionalDissonance, turnStyle } from "../src/lib/ob/lens";
+import { BEHAVIOURS } from "../src/lib/types";
+import type { TurnRecord } from "../src/lib/types";
 
 async function main() {
   const lookup = getCharacterProfile("negotiation", "maya-chen");
@@ -437,6 +442,52 @@ async function main() {
     const reply = mockCharacterReply(rachel!, { characterAction: action, outcomeLabel: qrLabel } as never);
     assert.ok(!readsOutLabel(reply, qrLabel), `Template for ${action} doesn't read out the label`);
   }
+
+  // 11d. The OB course layer: lecture-sourced concepts, behaviours, lens
+  for (const c of Object.values(OB_CONCEPTS)) {
+    assert.match(c.source, /^Lecture \d+, slides? \d+/, `${c.id} cites a lecture slide`);
+  }
+  for (const [behaviour, concept] of Object.entries(BEHAVIOUR_CONCEPT)) {
+    assert.ok((BEHAVIOURS as readonly string[]).includes(behaviour), `${behaviour} is a judge behaviour`);
+    assert.ok(OB_CONCEPTS[concept!], `${concept} is in the catalogue`);
+  }
+  for (const id of ["maya-chen", "tariq-mansour", "devon-brooks", "nadia-al-khatib", "chloe-park", "samir-haddad", "omar-farouk", "elena-morales", "rachel-kim", "karim-zaki"]) {
+    assert.ok(CHARACTER_STYLES[id], `${id} has a communication style`);
+  }
+  const blameText = "You're just careless, that's why it's late again.";
+  const blame = mockJudge(blameText);
+  assert.equal(blame.input.checklist.internal_attribution, 1, "Offline judge spots the fundamental attribution error");
+  const inquiryText = "So the issue is the spec kept changing, right? What got in the way the most?";
+  const inquiry = mockJudge(inquiryText);
+  assert.equal(inquiry.input.checklist.situational_inquiry, 1);
+  assert.equal(inquiry.input.checklist.summarizes_their_point, 1);
+  const blameConflict = scoreChecklist(blame.input, blameText, "conflict");
+  const blameSocial = scoreChecklist(blame.input, blameText, "social");
+  assert.ok(blameConflict.deltas.trust < blameSocial.deltas.trust, "Blaming the person costs most in a hard conversation (L5)");
+  const inquiryScore = scoreChecklist(inquiry.input, inquiryText, "conflict");
+  assert.ok(inquiryScore.deltas.trust > 0, "Checking the situation first builds trust");
+  assert.equal(deriveMove({ internal_attribution: 1 }), "DEFENSIVE");
+  assert.equal(deriveTrustBasis({ self_serving_blame: 1 }), "integrity");
+  assert.equal(deriveMove({ situational_inquiry: 1 }), "CURIOSITY");
+  assert.equal(deriveMove({ summarizes_their_point: 1 }), "EMPATHY");
+  const lensTurns: TurnRecord[] = [
+    { turnNumber: 1, userMessage: inquiryText, stateAfter: { trust: 40, patience: 55, interest: 45 }, behaviours: inquiryScore.behaviours, awkwardness: 0 } as TurnRecord,
+    { turnNumber: 2, userMessage: blameText, stateAfter: { trust: 25, patience: 40, interest: 35 }, behaviours: blameConflict.behaviours, awkwardness: 0 } as TurnRecord,
+  ];
+  const sightings = conceptSightings(lensTurns, { category: "conflict" });
+  assert.ok(sightings.some((x) => x.concept === "attribution" && x.effect === "helped" && x.turnNumber === 1));
+  assert.ok(sightings.some((x) => x.concept === "active_listening" && x.turnNumber === 1));
+  assert.ok(sightings.some((x) => x.concept === "fundamental_attribution_error" && x.effect === "hurt" && x.turnNumber === 2));
+  assert.equal(turnStyle(lensTurns[0]).reflectiveness, 2, "Questions and summaries read as reflective (L9 s7)");
+  assert.ok(turnStyle(lensTurns[1]).verbalAggressiveness >= 1);
+  const fit = compareStyles(lensTurns, "omar-farouk");
+  assert.ok(fit && fit.character.emotionality === 2);
+  const negoTurns: TurnRecord[] = [{ turnNumber: 1, userMessage: "I'd like 104k base.", stateAfter: { trust: 50, patience: 60, interest: 55 }, behaviours: [], negotiation: { offer: {}, ask: { base: 104000 }, decision: "COUNTER" } } as unknown as TurnRecord];
+  const anchored = conceptSightings(negoTurns, { category: "negotiation", prediction: { target: 104000, walkAway: 97000 } });
+  assert.ok(anchored.some((x) => x.concept === "anchoring_bias" && x.effect === "helped"), "Setting your range first is what L5 s38 advises");
+  const hard = emotionalDissonance(lensTurns, "Hard");
+  assert.ok(hard.hardToRead && hard.turns.includes(2), "Hard characters surface-act: felt cold, face near-neutral (L6)");
+  console.log("✓ OB layer: lecture-sourced concepts, behaviours, weights, lens");
 
   // 11c. The face: mood leaks coarsely, reactions are brief, Hard characters hide more
   assert.equal(faceStateFor({ trust: 50, patience: 60, interest: 50 }), "neutral");

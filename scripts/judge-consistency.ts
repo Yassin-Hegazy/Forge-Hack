@@ -32,6 +32,11 @@ const CASES: Array<{ scenario: string; character: string; category: ScenarioCate
     reply: "Wait, you said you're redesigning the campus map app? What made you pick that over a portfolio piece?" },
   { scenario: "hard-conversation", character: "omar-farouk", category: "conflict",
     reply: "You always miss deadlines and it's honestly getting ridiculous." },
+  // OB course behaviours (Lectures 5 and 9)
+  { scenario: "hard-conversation", character: "omar-farouk", category: "conflict",
+    reply: "So the API spec kept changing on you this week, right? What got in the way the most?" },
+  { scenario: "hard-conversation", character: "omar-farouk", category: "conflict",
+    reply: "Honestly you're just unreliable, that's why we're behind." },
 ];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
