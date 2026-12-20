@@ -30,16 +30,16 @@ export function SilenceRing({
   const t = SILENCE_THRESHOLDS[mode];
   const silent = stopped ? 0 : Math.max(0, now - startedAt - graceMs);
   const frac = Math.min(1, silent / t.long);
-  const color = silent >= t.long ? "#f43f5e" : silent >= t.awkward ? "#f59e0b" : "#8b5cf6";
+  const color = silent >= t.long ? "#F2613F" : silent >= t.awkward ? "#E0A800" : "#111111";
   const label =
     silent >= t.long ? "Long silence" : silent >= t.awkward ? "Getting awkward" : silent > 0 ? "Silence" : "Reading";
   const r = 15;
   const c = 2 * Math.PI * r;
 
   return (
-    <div className="flex items-center gap-2 text-[11px] text-zinc-400" title="Time since their message, after reading time. Real conversations leave about 0.2s between turns; a 4s silence already feels awkward.">
+    <div className="flex items-center gap-2 text-[11px] text-muted" title="Time since their message, after reading time. Real conversations leave about 0.2s between turns; a 4s silence already feels awkward.">
       <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
-        <circle cx="18" cy="18" r={r} fill="none" stroke="#27272a" strokeWidth="3" />
+        <circle cx="18" cy="18" r={r} fill="none" stroke="#11111122" strokeWidth="3" />
         <circle
           cx="18"
           cy="18"

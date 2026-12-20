@@ -413,12 +413,12 @@ export function PlaySessionClient({
       <div className="mb-4 flex items-center justify-between">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 transition hover:text-zinc-100"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           All Scenarios
         </Link>
-        <span className="text-xs font-semibold tracking-wider text-zinc-500">
+        <span className="text-xs font-semibold tracking-wider text-muted-2">
           ActAKT PRACTICE GYM
         </span>
       </div>

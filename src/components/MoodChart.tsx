@@ -52,48 +52,48 @@ function CustomTooltip({
   const d = payload[0].payload;
 
   return (
-    <div className="rounded-xl border border-zinc-700 bg-zinc-950/95 p-3 text-xs shadow-xl">
-      <div className="flex items-center justify-between gap-4 border-b border-zinc-800 pb-1.5">
-        <span className="font-semibold text-zinc-100">
+    <div className="rounded-xl border-2 border-ink bg-white p-3 text-xs shadow-pop">
+      <div className="flex items-center justify-between gap-4 border-b border-ink pb-1.5">
+        <span className="font-semibold text-ink">
           {d.turnNumber === 0 ? "Start (Turn 0)" : `Turn ${d.turnNumber}`}
         </span>
         {d.move && (
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+          <span className="rounded bg-cream px-1.5 py-0.5 font-mono text-[10px] text-ink-2">
             {d.move}
           </span>
         )}
       </div>
       <div className="mt-2 space-y-1">
         <div className="flex items-center justify-between gap-5">
-          <span className="text-emerald-400">{axisLabels.trust}</span>
-          <span className="font-mono font-medium text-zinc-100">{d.trust}</span>
+          <span className="text-good-text">{axisLabels.trust}</span>
+          <span className="font-mono font-medium text-ink">{d.trust}</span>
         </div>
         <div className="flex items-center justify-between gap-5">
-          <span className="text-amber-400">{axisLabels.patience}</span>
-          <span className="font-mono font-medium text-zinc-100">
+          <span className="text-warn-text">{axisLabels.patience}</span>
+          <span className="font-mono font-medium text-ink">
             {d.patience}
           </span>
         </div>
         <div className="flex items-center justify-between gap-5">
-          <span className="text-sky-400">{axisLabels.interest}</span>
-          <span className="font-mono font-medium text-zinc-100">
+          <span className="text-sky-text">{axisLabels.interest}</span>
+          <span className="font-mono font-medium text-ink">
             {d.interest}
           </span>
         </div>
         {d.awkwardness > 0 && (
           <div className="flex items-center justify-between gap-5">
-            <span className="text-rose-300">Awkwardness</span>
-            <span className="font-mono font-medium text-zinc-100">{d.awkwardness}</span>
+            <span className="text-bad-text">Awkwardness</span>
+            <span className="font-mono font-medium text-ink">{d.awkwardness}</span>
           </div>
         )}
-        <div className="mt-1 flex items-center justify-between gap-5 border-t border-zinc-800 pt-1">
-          <span className="text-violet-300">Willingness</span>
-          <span className="font-mono font-semibold text-violet-200">
+        <div className="mt-1 flex items-center justify-between gap-5 border-t border-ink pt-1">
+          <span className="text-info-text">Willingness</span>
+          <span className="font-mono font-semibold text-info-text">
             {d.payoff.toFixed(1)}
             {d.turnNumber > 0 && (
               <span
                 className={`ml-1.5 text-[11px] ${
-                  d.payoffDelta >= 0 ? "text-emerald-400" : "text-rose-400"
+                  d.payoffDelta >= 0 ? "text-good-text" : "text-bad-text"
                 }`}
               >
                 ({d.payoffDelta >= 0 ? "+" : ""}
@@ -135,19 +135,19 @@ export function MoodChart({
   const hasAwkwardness = turns.some((t) => (t.awkwardness ?? 0) > 0);
 
   const tpColor = (kind: TurningPoint["kind"]) => {
-    if (kind === "BREAKTHROUGH" || kind === "RECOVERY") return "#10b981";
-    if (kind === "FRACTURE" || kind === "MISSTEP") return "#f43f5e";
-    return "#a78bfa";
+    if (kind === "BREAKTHROUGH" || kind === "RECOVERY") return "#10A36B";
+    if (kind === "FRACTURE" || kind === "MISSTEP") return "#F2613F";
+    return "#2F5BFF";
   };
 
   return (
-    <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
+    <div className="pop-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-zinc-100">
+          <h2 className="text-base font-semibold text-ink">
             Hidden Mood & Willingness
           </h2>
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs text-muted">
             Click any highlighted turning point or turn below to inspect the
             exact math.
           </p>
@@ -155,25 +155,25 @@ export function MoodChart({
 
         {/* Clean Legend */}
         <div className="flex flex-wrap items-center gap-3 text-xs">
-          <span className="inline-flex items-center gap-1.5 text-zinc-300">
-            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+          <span className="inline-flex items-center gap-1.5 text-ink-2">
+            <span className="h-2.5 w-2.5 rounded-full border-2 border-ink bg-good" />
             {labels.trust}
           </span>
-          <span className="inline-flex items-center gap-1.5 text-zinc-300">
-            <span className="h-2 w-2 rounded-full bg-amber-400" />
+          <span className="inline-flex items-center gap-1.5 text-ink-2">
+            <span className="h-2.5 w-2.5 rounded-full border-2 border-ink bg-warn" />
             {labels.patience}
           </span>
-          <span className="inline-flex items-center gap-1.5 text-zinc-300">
-            <span className="h-2 w-2 rounded-full bg-sky-400" />
+          <span className="inline-flex items-center gap-1.5 text-ink-2">
+            <span className="h-2.5 w-2.5 rounded-full border-2 border-ink bg-info" />
             {labels.interest}
           </span>
-          <span className="inline-flex items-center gap-1.5 text-violet-300">
-            <span className="h-0.5 w-3.5 border-t-2 border-dashed border-violet-400" />
+          <span className="inline-flex items-center gap-1.5 text-ink-2">
+            <span className="h-0.5 w-3.5 border-t-2 border-dashed border-ink" />
             Willingness
           </span>
           {hasAwkwardness && (
-            <span className="inline-flex items-center gap-1.5 text-rose-300">
-              <span className="h-0.5 w-3.5 border-t-2 border-dotted border-rose-400" />
+            <span className="inline-flex items-center gap-1.5 text-bad-text">
+              <span className="h-0.5 w-3.5 border-t-2 border-dotted border-bad" />
               Awkwardness
             </span>
           )}
@@ -195,41 +195,45 @@ export function MoodChart({
               }
             }}
           >
-            <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
+            <CartesianGrid strokeDasharray="3 3" stroke="#11111122" />
             <XAxis
               dataKey="label"
-              stroke="#71717a"
-              tick={{ fill: "#a1a1aa", fontSize: 12 }}
+              stroke="#111111"
+              strokeWidth={2}
+              tick={{ fill: "#2b2b2b", fontSize: 12, fontWeight: 600 }}
             />
             <YAxis
               domain={[0, 100]}
-              stroke="#71717a"
-              tick={{ fill: "#a1a1aa", fontSize: 12 }}
+              stroke="#111111"
+              strokeWidth={2}
+              tick={{ fill: "#2b2b2b", fontSize: 12, fontWeight: 600 }}
             />
             <Tooltip content={<CustomTooltip axisLabels={labels} />} />
 
             {/* Game-Theory Thresholds */}
             <ReferenceLine
               y={thresholds.winThreshold}
-              stroke="#10b981"
-              strokeDasharray="4 4"
-              strokeOpacity={0.55}
+              stroke="#10A36B"
+              strokeWidth={2}
+              strokeDasharray="6 4"
               label={{
                 value: `Win (${thresholds.winThreshold})`,
                 position: "insideTopRight",
-                fill: "#34d399",
+                fill: "#0b6b47",
+                fontWeight: 600,
                 fontSize: 11,
               }}
             />
             <ReferenceLine
               y={thresholds.reservationValue}
-              stroke="#f43f5e"
-              strokeDasharray="4 4"
-              strokeOpacity={0.65}
+              stroke="#F2613F"
+              strokeWidth={2}
+              strokeDasharray="6 4"
               label={{
                 value: `Walk-away (${thresholds.reservationValue})`,
                 position: "insideBottomRight",
-                fill: "#fb7185",
+                fill: "#a52a14",
+                fontWeight: 600,
                 fontSize: 11,
               }}
             />
@@ -239,27 +243,27 @@ export function MoodChart({
               type="monotone"
               dataKey="trust"
               name={labels.trust}
-              stroke="#10b981"
-              strokeWidth={2.2}
-              dot={{ r: 3.5, fill: "#10b981" }}
+              stroke="#10A36B"
+              strokeWidth={3}
+              dot={{ r: 4, fill: "#10A36B", stroke: "#111", strokeWidth: 2 }}
               activeDot={{ r: 5 }}
             />
             <Line
               type="monotone"
               dataKey="patience"
               name={labels.patience}
-              stroke="#f59e0b"
-              strokeWidth={2.2}
-              dot={{ r: 3.5, fill: "#f59e0b" }}
+              stroke="#E0A800"
+              strokeWidth={3}
+              dot={{ r: 4, fill: "#E0A800", stroke: "#111", strokeWidth: 2 }}
               activeDot={{ r: 5 }}
             />
             <Line
               type="monotone"
               dataKey="interest"
               name={labels.interest}
-              stroke="#38bdf8"
-              strokeWidth={2.2}
-              dot={{ r: 3.5, fill: "#38bdf8" }}
+              stroke="#2F5BFF"
+              strokeWidth={3}
+              dot={{ r: 4, fill: "#2F5BFF", stroke: "#111", strokeWidth: 2 }}
               activeDot={{ r: 5 }}
             />
 
@@ -268,8 +272,8 @@ export function MoodChart({
                 type="monotone"
                 dataKey="awkwardness"
                 name="Awkwardness"
-                stroke="#fb7185"
-                strokeWidth={1.8}
+                stroke="#F2613F"
+                strokeWidth={2.2}
                 strokeDasharray="2 4"
                 dot={false}
                 activeDot={{ r: 4 }}
@@ -281,10 +285,10 @@ export function MoodChart({
               type="monotone"
               dataKey="payoff"
               name="Willingness"
-              stroke="#a78bfa"
-              strokeWidth={2.6}
-              strokeDasharray="6 3"
-              dot={{ r: 3.5, fill: "#a78bfa" }}
+              stroke="#111111"
+              strokeWidth={3.2}
+              strokeDasharray="7 4"
+              dot={{ r: 4, fill: "#fff", stroke: "#111", strokeWidth: 2 }}
               activeDot={{ r: 6 }}
             />
 
@@ -300,7 +304,7 @@ export function MoodChart({
                   y={point.payoff}
                   r={isSelected ? 8 : 6.5}
                   fill={tpColor(tp.kind)}
-                  stroke="#09090b"
+                  stroke="#111111"
                   strokeWidth={2}
                 />
               );

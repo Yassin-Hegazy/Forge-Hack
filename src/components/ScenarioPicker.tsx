@@ -45,8 +45,8 @@ export function ScenarioPicker({ scenarios }: ScenarioPickerProps) {
                 onClick={() => setActiveCategory(opt.value)}
                 className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
                   active
-                    ? "border-violet-500/60 bg-violet-500/20 text-violet-200"
-                    : "border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+                    ? "border-ink bg-info-tint text-info-text"
+                    : "border-ink bg-white text-muted hover:border-ink hover:text-ink"
                 }`}
               >
                 {opt.label}
@@ -55,7 +55,7 @@ export function ScenarioPicker({ scenarios }: ScenarioPickerProps) {
           })}
         </div>
 
-        <span className="text-xs text-zinc-500">
+        <span className="text-xs text-muted-2">
           {scenarios.length} situations • {totalCharacters} characters
         </span>
       </div>

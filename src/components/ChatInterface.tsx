@@ -67,27 +67,27 @@ const OUTCOME_BANNER_STYLE: Record<
   { border: string; bg: string; badge: string; title: string }
 > = {
   STRONG_WIN: {
-    border: "border-emerald-500/40",
-    bg: "bg-emerald-500/10",
-    badge: "bg-emerald-500/20 text-emerald-300",
+    border: "border-ink",
+    bg: "bg-good-tint",
+    badge: "bg-good-tint text-good-text",
     title: "Strong Win",
   },
   WIN: {
-    border: "border-emerald-500/35",
-    bg: "bg-emerald-500/10",
-    badge: "bg-emerald-500/20 text-emerald-300",
+    border: "border-ink",
+    bg: "bg-good-tint",
+    badge: "bg-good-tint text-good-text",
     title: "Won Them Over",
   },
   PARTIAL: {
-    border: "border-amber-500/35",
-    bg: "bg-amber-500/10",
-    badge: "bg-amber-500/20 text-amber-300",
+    border: "border-ink",
+    bg: "bg-warn-tint",
+    badge: "bg-warn-tint text-warn-text",
     title: "Partial / Stalemate",
   },
   LOSS: {
-    border: "border-rose-500/40",
-    bg: "bg-rose-500/10",
-    badge: "bg-rose-500/20 text-rose-300",
+    border: "border-ink",
+    bg: "bg-bad-tint",
+    badge: "bg-bad-tint text-bad-text",
     title: "Lost the Room",
   },
 };
@@ -156,46 +156,46 @@ export function ChatInterface({
   }
 
   return (
-    <div className="flex h-[calc(100vh-8.5rem)] min-h-[540px] flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/50">
+    <div className="flex h-[calc(100vh-8.5rem)] min-h-[540px] flex-col overflow-hidden rounded-2xl border border-ink bg-white">
       {/* Top Room Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-950/70 px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink bg-paper px-5 py-3.5">
         <div className="flex items-center gap-3">
           {face ? (
             <span className="shrink-0 lg:hidden">{faceEl(48)}</span>
           ) : null}
           <span
-            className={`h-10 w-10 items-center justify-center rounded-xl bg-zinc-900 text-xl ring-1 ring-zinc-800 ${face ? "hidden" : "flex"}`}
+            className={`h-10 w-10 items-center justify-center rounded-xl bg-white text-xl ring-1 ring-ink ${face ? "hidden" : "flex"}`}
             aria-hidden="true"
           >
             {character.avatarEmoji}
           </span>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-base font-semibold text-zinc-50">
+              <h1 className="text-base font-semibold text-ink">
                 {character.name}
               </h1>
-              <span className="rounded-full border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-400">
+              <span className="rounded-full border border-ink bg-white px-2 py-0.5 text-[11px] text-muted">
                 {character.difficulty}
               </span>
               {providerBadge === "mock" && (
-                <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-300">
+                <span className="rounded-full border border-ink bg-sky-tint px-2 py-0.5 text-[11px] font-medium text-sky-text">
                   Offline Sim Mode
                 </span>
               )}
             </div>
-            <p className="text-xs text-zinc-400">{character.role}</p>
+            <p className="text-xs text-muted">{character.role}</p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div
-            className="flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-300"
+            className="flex items-center gap-1.5 rounded-lg border border-ink bg-white px-2.5 py-1.5 text-xs text-ink-2"
             title="Hidden mood dimensions stay locked until the end-of-session replay"
           >
-            <Lock className="h-3.5 w-3.5 text-violet-400" />
+            <Lock className="h-3.5 w-3.5 text-info-text" />
             <span className="hidden sm:inline">Mood hidden</span>
-            <span className="text-zinc-600">•</span>
-            <span className="font-mono text-zinc-200">
+            <span className="text-muted-2">•</span>
+            <span className="font-mono text-ink">
               Turn {turnNumber}/{maxTurns}
             </span>
           </div>
@@ -205,10 +205,10 @@ export function ChatInterface({
               title="How the conversation feels: silences, pauses, short replies and topic jumps make it awkward"
               className={`rounded-lg border px-2.5 py-1.5 text-xs ${
                 vibe === "awkward"
-                  ? "border-rose-500/40 bg-rose-500/10 text-rose-200"
+                  ? "border-ink bg-bad-tint text-bad-text"
                   : vibe === "a bit awkward"
-                    ? "border-amber-500/40 bg-amber-500/10 text-amber-200"
-                    : "border-zinc-800 bg-zinc-900 text-zinc-300"
+                    ? "border-ink bg-warn-tint text-warn-text"
+                    : "border-ink bg-white text-ink-2"
               }`}
             >
               Vibe: {vibe}
@@ -219,9 +219,9 @@ export function ChatInterface({
             <button
               type="button"
               onClick={onEndEarly}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800/80 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-violet-500/50 hover:bg-zinc-800"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-ink bg-cream px-3 py-1.5 text-xs font-medium text-ink transition hover:border-ink hover:bg-cream"
             >
-              <BarChart3 className="h-3.5 w-3.5 text-violet-400" />
+              <BarChart3 className="h-3.5 w-3.5 text-info-text" />
               End & Review
             </button>
           )}
@@ -230,7 +230,7 @@ export function ChatInterface({
             <button
               type="button"
               onClick={onReset}
-              className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200"
+              className="inline-flex items-center gap-1 rounded-lg border border-ink bg-paper px-2.5 py-1.5 text-xs text-muted transition hover:border-ink hover:text-ink"
               title="Restart conversation"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -241,17 +241,17 @@ export function ChatInterface({
       </div>
 
       {/* Compact Objective Bar */}
-      <div className="border-b border-zinc-800/70 bg-zinc-950/40 px-5 py-2 text-xs text-zinc-400">
-        <span className="font-medium text-zinc-300">{scenario.title}:</span>{" "}
+      <div className="border-b border-ink bg-paper px-5 py-2 text-xs text-muted">
+        <span className="font-medium text-ink-2">{scenario.title}:</span>{" "}
         {scenario.userObjective}
       </div>
 
       <div className="flex min-h-0 flex-1">
       {face && (
-        <aside className="hidden w-56 shrink-0 flex-col items-center gap-3 border-r border-zinc-800 bg-zinc-950/40 px-4 py-6 lg:flex">
+        <aside className="hidden w-56 shrink-0 flex-col items-center gap-3 border-r border-ink bg-paper px-4 py-6 lg:flex">
           {faceEl(176)}
-          <p className="text-sm font-medium text-zinc-200">{character.name.split(" ").slice(0, 2).join(" ")}</p>
-          <p className="text-center text-[11px] leading-relaxed text-zinc-500">
+          <p className="text-sm font-medium text-ink">{character.name.split(" ").slice(0, 2).join(" ")}</p>
+          <p className="text-center text-[11px] leading-relaxed text-muted-2">
             Watch their face. It shows roughly how it&apos;s going, but people hide things.
           </p>
         </aside>
@@ -270,19 +270,19 @@ export function ChatInterface({
               <div
                 className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[75%] ${
                   isUser
-                    ? "rounded-br-sm bg-violet-600 text-white shadow-sm"
-                    : "rounded-bl-sm border border-zinc-800 bg-zinc-950/90 text-zinc-100"
+                    ? "rounded-br-sm bg-ink text-white shadow-sm"
+                    : "rounded-bl-sm border border-ink bg-paper text-ink"
                 }`}
               >
                 {!isUser && (
-                  <p className="mb-1 text-[11px] font-medium text-zinc-400">
+                  <p className="mb-1 text-[11px] font-medium text-muted">
                     {character.name}
                   </p>
                 )}
                 <p className="whitespace-pre-wrap">{msg.content}</p>
               </div>
             </div>
-            {cue && <p className="text-center text-xs italic text-zinc-500">{cue}</p>}
+            {cue && <p className="text-center text-xs italic text-muted-2">{cue}</p>}
             </div>
           );
         })}
@@ -293,9 +293,9 @@ export function ChatInterface({
 
         {isLoading && (
           <div className="flex justify-start">
-            <div className="rounded-2xl rounded-bl-sm border border-zinc-800 bg-zinc-950/90 px-4 py-3 text-xs text-zinc-400">
+            <div className="rounded-2xl rounded-bl-sm border border-ink bg-paper px-4 py-3 text-xs text-muted">
               <span className="inline-flex items-center gap-2">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-violet-400" />
+                <span className="h-2 w-2 animate-pulse rounded-full bg-info" />
                 {character.name.split(" ")[0]} is weighing your reply...
               </span>
             </div>
@@ -309,10 +309,10 @@ export function ChatInterface({
         <div
           className={`mx-5 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs ${
             offerCard.tone === "deal"
-              ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-100"
+              ? "border-ink bg-good-tint text-good-text"
               : offerCard.tone === "withdrawn"
-                ? "border-rose-500/35 bg-rose-500/10 text-rose-100"
-                : "border-zinc-700 bg-zinc-900/80 text-zinc-200"
+                ? "border-ink bg-bad-tint text-bad-text"
+                : "border-ink bg-white text-ink"
           }`}
           title="The binding terms come from the engine, not from the character's wording"
         >
@@ -322,8 +322,8 @@ export function ChatInterface({
       )}
 
       {retryFromTurn !== undefined && !isFinished && (
-        <div className="mx-5 mb-3 flex items-center gap-2 rounded-xl border border-violet-500/30 bg-violet-500/10 px-4 py-2.5 text-xs text-violet-100">
-          <RotateCcw className="h-4 w-4 shrink-0 text-violet-300" />
+        <div className="mx-5 mb-3 flex items-center gap-2 rounded-xl border border-ink bg-info-tint px-4 py-2.5 text-xs text-info-text">
+          <RotateCcw className="h-4 w-4 shrink-0 text-info-text" />
           <span>
             Retrying turn {retryFromTurn}. Your original reply is in the box: change it and send. The replay will compare both versions.
           </span>
@@ -332,17 +332,17 @@ export function ChatInterface({
 
       {/* Error / 429 Retry Banner */}
       {errorMessage && (
-        <div className="mx-5 mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+        <div className="mx-5 mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink bg-warn-tint px-4 py-2.5 text-xs text-warn-text">
           <div className="flex items-center gap-2">
             {retryCountdown > 0 ? (
-              <Clock className="h-4 w-4 shrink-0 text-amber-400" />
+              <Clock className="h-4 w-4 shrink-0 text-warn-text" />
             ) : (
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+              <AlertTriangle className="h-4 w-4 shrink-0 text-warn-text" />
             )}
             <span>{errorMessage}</span>
           </div>
           {retryCountdown > 0 ? (
-            <span className="rounded-md bg-amber-500/20 px-2.5 py-1 font-mono text-[11px] text-amber-200">
+            <span className="rounded-md bg-warn-tint px-2.5 py-1 font-mono text-[11px] text-warn-text">
               Retry in {retryCountdown}s
             </span>
           ) : (
@@ -350,7 +350,7 @@ export function ChatInterface({
               type="button"
               onClick={onSend}
               disabled={isLoading || !draft.trim()}
-              className="rounded-md bg-amber-500/20 px-3 py-1 font-medium text-amber-100 transition hover:bg-amber-500/30 disabled:opacity-50"
+              className="rounded-md bg-warn-tint px-3 py-1 font-medium text-warn-text transition hover:bg-warn-tint disabled:opacity-50"
             >
               Retry Now
             </button>
@@ -360,7 +360,7 @@ export function ChatInterface({
 
       {/* Footer: Either Finished Outcome CTA OR Message Composer */}
       {isFinished ? (
-        <div className="border-t border-zinc-800 bg-zinc-950/90 p-4">
+        <div className="border-t border-ink bg-paper p-4">
           <div
             className={`flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4 ${OUTCOME_BANNER_STYLE[outcome].border} ${OUTCOME_BANNER_STYLE[outcome].bg}`}
           >
@@ -370,14 +370,14 @@ export function ChatInterface({
               >
                 {OUTCOME_BANNER_STYLE[outcome].title}
               </span>
-              <p className="mt-1.5 text-sm font-medium text-zinc-100">
+              <p className="mt-1.5 text-sm font-medium text-ink">
                 {outcomeLabel ?? "Conversation concluded."}
               </p>
             </div>
             <button
               type="button"
               onClick={onViewReplay}
-              className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-violet-500"
+              className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-ink"
             >
               <Sparkles className="h-4 w-4" />
               Reveal Mood Replay
@@ -385,7 +385,7 @@ export function ChatInterface({
           </div>
         </div>
       ) : (
-        <div className="border-t border-zinc-800 bg-zinc-950/80 p-4">
+        <div className="border-t border-ink bg-paper p-4">
           <div className="flex items-end gap-2.5">
             {silence && (
               <SilenceRing
@@ -403,7 +403,7 @@ export function ChatInterface({
               maxLength={1500}
               disabled={isLoading}
               placeholder="Type or tap the mic to speak... (Enter to send)"
-              className="flex-1 resize-none rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 outline-none transition focus:border-violet-500/60 disabled:opacity-60"
+              className="flex-1 resize-none rounded-xl border border-ink bg-white px-3.5 py-2.5 text-sm text-ink placeholder-muted-2 outline-none transition focus:border-ink disabled:opacity-60"
             />
             {onVoiceStart && onTranscript && onVoiceError && (
               <VoiceInput
@@ -417,7 +417,7 @@ export function ChatInterface({
               type="button"
               onClick={onSend}
               disabled={isLoading || retryCountdown > 0 || !draft.trim()}
-              className="inline-flex h-[46px] items-center justify-center gap-1.5 rounded-xl bg-violet-600 px-4 text-sm font-medium text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex h-[46px] items-center justify-center gap-1.5 rounded-xl bg-ink px-4 text-sm font-medium text-white transition hover:bg-ink disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Send className="h-4 w-4" />
               <span className="hidden sm:inline">Send</span>

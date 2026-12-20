@@ -1,12 +1,189 @@
 @import "tailwindcss";
 
-:root {
-  --background: #09090b;
-  --foreground: #fafafa;
+/*
+ * ActAKT pop design system.
+ * Paper and ink, 2px outlines, hard offset shadows, one colour per situation.
+ * Text is always ink or the muted greys below on light fills, so it passes
+ * WCAG AA contrast everywhere.
+ */
+@theme {
+  --font-sans: "DM Sans Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "DM Sans Variable", system-ui, sans-serif;
+
+  --color-paper: #fffdf7;
+  --color-cream: #f4efe4;
+  --color-ink: #111111;
+  --color-ink-2: #2b2b2b;
+  --color-muted: #4a4a4a;
+  --color-muted-2: #5e5e5e;
+
+  /* Meaning colours: tint for fills, strong for marks, text for words */
+  --color-good: #10a36b;
+  --color-good-tint: #c9f2e1;
+  --color-good-text: #0b6b47;
+  --color-warn: #e0a800;
+  --color-warn-tint: #ffe58a;
+  --color-warn-text: #6e5100;
+  --color-bad: #f2613f;
+  --color-bad-tint: #ffd6c2;
+  --color-bad-text: #a52a14;
+  --color-info: #2f5bff;
+  --color-info-tint: #dde6ff;
+  --color-info-text: #1d3fc2;
+  --color-sky: #1e88e5;
+  --color-sky-tint: #cfe6ff;
+  --color-sky-text: #0d5a9e;
+
+  --shadow-pop: 4px 4px 0 var(--color-ink);
+  --shadow-pop-sm: 2px 2px 0 var(--color-ink);
+  --shadow-pop-lg: 6px 6px 0 var(--color-ink);
+}
+
+/* One colour per situation. Set data-sit on any wrapper. */
+:root,
+[data-sit="negotiation"] {
+  --sit: #10a36b;
+  --sit-tint: #c9f2e1;
+  --sit-text: #0b6b47;
+}
+[data-sit="interview"] {
+  --sit: #e0a800;
+  --sit-tint: #ffe58a;
+  --sit-text: #6e5100;
+}
+[data-sit="social"] {
+  --sit: #e8467c;
+  --sit-tint: #ffd3e2;
+  --sit-text: #9c1f4b;
+}
+[data-sit="conflict"] {
+  --sit: #f2613f;
+  --sit-tint: #ffd6c2;
+  --sit-text: #a52a14;
+}
+[data-sit="networking"] {
+  --sit: #1e88e5;
+  --sit-tint: #cfe6ff;
+  --sit-text: #0d5a9e;
+}
+
+html {
+  background: var(--color-paper);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+::selection {
+  background: var(--sit-tint);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-info);
+  outline-offset: 2px;
+}
+
+@layer components {
+  /* Outlined card with a hard shadow */
+  .pop-card {
+    background: #fff;
+    border: 2px solid var(--color-ink);
+    border-radius: 20px;
+    box-shadow: var(--shadow-pop);
+  }
+
+  /* Pressable button: lifts on hover, sinks flat on press */
+  .pop-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    border: 2px solid var(--color-ink);
+    border-radius: 9999px;
+    font-weight: 600;
+    transition:
+      transform 120ms ease,
+      box-shadow 120ms ease,
+      background-color 120ms ease;
+  }
+  .pop-btn-primary {
+    background: var(--color-ink);
+    color: #fff;
+    box-shadow: 4px 4px 0 var(--sit);
+  }
+  .pop-btn-secondary {
+    background: #fff;
+    color: var(--color-ink);
+    box-shadow: var(--shadow-pop-sm);
+  }
+  .pop-btn:hover:not(:disabled) {
+    transform: translate(-2px, -2px);
+  }
+  .pop-btn-primary:hover:not(:disabled) {
+    box-shadow: 6px 6px 0 var(--sit);
+  }
+  .pop-btn-secondary:hover:not(:disabled) {
+    box-shadow: 4px 4px 0 var(--color-ink);
+  }
+  .pop-btn:active:not(:disabled) {
+    transform: translate(2px, 2px);
+    box-shadow: 0 0 0 var(--color-ink);
+  }
+  .pop-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* Small outlined pill */
+  .pop-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    border: 2px solid var(--color-ink);
+    border-radius: 9999px;
+    padding: 0.1rem 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  /* Lift-on-hover for clickable cards */
+  .pop-lift {
+    transition:
+      transform 140ms ease,
+      box-shadow 140ms ease;
+  }
+  .pop-lift:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: var(--shadow-pop-lg);
+  }
+  .pop-lift:active {
+    transform: translate(2px, 2px);
+    box-shadow: var(--shadow-pop-sm);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop-btn,
+  .pop-lift {
+    transition: none;
+  }
+  .pop-btn:hover:not(:disabled),
+  .pop-btn:active:not(:disabled),
+  .pop-lift:hover,
+  .pop-lift:active {
+    transform: none;
+  }
 }

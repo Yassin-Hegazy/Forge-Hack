@@ -23,28 +23,28 @@ const KIND_STYLES: Record<
   { border: string; badge: string; icon: typeof ArrowUpRight }
 > = {
   BREAKTHROUGH: {
-    border: "border-emerald-500/35",
-    badge: "bg-emerald-500/15 text-emerald-300",
+    border: "border-ink",
+    badge: "bg-good-tint text-good-text",
     icon: ArrowUpRight,
   },
   RECOVERY: {
-    border: "border-teal-500/35",
-    badge: "bg-teal-500/15 text-teal-300",
+    border: "border-ink",
+    badge: "bg-good-tint text-good-text",
     icon: HeartHandshake,
   },
   MISSTEP: {
-    border: "border-rose-500/35",
-    badge: "bg-rose-500/15 text-rose-300",
+    border: "border-ink",
+    badge: "bg-bad-tint text-bad-text",
     icon: ArrowDownRight,
   },
   FRACTURE: {
-    border: "border-rose-500/45",
-    badge: "bg-rose-500/20 text-rose-200",
+    border: "border-ink",
+    badge: "bg-bad-tint text-bad-text",
     icon: AlertOctagon,
   },
   DECISIVE: {
-    border: "border-violet-500/40",
-    badge: "bg-violet-500/15 text-violet-300",
+    border: "border-ink",
+    badge: "bg-info-tint text-info-text",
     icon: Award,
   },
 };
@@ -67,7 +67,7 @@ export function TurningPointList({
 
   if (turningPoints.length === 0) {
     return (
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5 text-sm text-zinc-400">
+      <div className="rounded-2xl border border-ink bg-white p-5 text-sm text-muted">
         No major willingness swings were detected yet. Play a few more turns to see
         turning points highlighted here.
       </div>
@@ -76,7 +76,7 @@ export function TurningPointList({
 
   return (
     <div className="space-y-3">
-      <h2 className="text-base font-semibold text-zinc-100">
+      <h2 className="text-base font-semibold text-ink">
         Key Turning Points
       </h2>
       <div className="grid gap-3 md:grid-cols-2">
@@ -90,10 +90,10 @@ export function TurningPointList({
               key={tp.turnNumber}
               type="button"
               onClick={() => onSelectTurn(tp.turnNumber)}
-              className={`w-full rounded-2xl border bg-zinc-900/60 p-4 text-left transition ${style.border} ${
+              className={`w-full rounded-2xl border bg-white p-4 text-left transition ${style.border} ${
                 isSelected
-                  ? "ring-2 ring-violet-500/70"
-                  : "hover:bg-zinc-900/90"
+                  ? "ring-2 ring-info"
+                  : "hover:bg-cream"
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -104,13 +104,13 @@ export function TurningPointList({
                     <Icon className="h-3.5 w-3.5" />
                     {tp.badge}
                   </span>
-                  <span className="font-mono text-xs text-zinc-400">
+                  <span className="font-mono text-xs text-muted">
                     Turn {tp.turnNumber}
                   </span>
                 </div>
                 <span
                   className={`font-mono text-xs font-semibold ${
-                    tp.payoffDelta >= 0 ? "text-emerald-400" : "text-rose-400"
+                    tp.payoffDelta >= 0 ? "text-good-text" : "text-bad-text"
                   }`}
                 >
                   {tp.payoffDelta >= 0 ? "+" : ""}
@@ -118,22 +118,22 @@ export function TurningPointList({
                 </span>
               </div>
 
-              <blockquote className="mt-3 rounded-xl border border-zinc-800/90 bg-zinc-950/70 px-3 py-2 text-xs italic text-zinc-200">
+              <blockquote className="mt-3 rounded-xl border border-ink bg-paper px-3 py-2 text-xs italic text-ink">
                 &ldquo;{tp.userMessage}&rdquo;
               </blockquote>
 
               {/* Axis Delta Pills */}
               <div className="mt-3 flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
                 {tp.move && (
-                  <span className="rounded bg-zinc-800 px-2 py-0.5 text-zinc-300">
+                  <span className="rounded bg-cream px-2 py-0.5 text-ink-2">
                     {tp.move}
                   </span>
                 )}
                 <span
                   className={`rounded px-2 py-0.5 ${
                     tp.effectiveDeltas.trust >= 0
-                      ? "bg-emerald-500/10 text-emerald-300"
-                      : "bg-rose-500/10 text-rose-300"
+                      ? "bg-good-tint text-good-text"
+                      : "bg-bad-tint text-bad-text"
                   }`}
                 >
                   {labels.trust} {formatDelta(tp.effectiveDeltas.trust)}
@@ -141,8 +141,8 @@ export function TurningPointList({
                 <span
                   className={`rounded px-2 py-0.5 ${
                     tp.effectiveDeltas.patience >= 0
-                      ? "bg-amber-500/10 text-amber-300"
-                      : "bg-rose-500/10 text-rose-300"
+                      ? "bg-warn-tint text-warn-text"
+                      : "bg-bad-tint text-bad-text"
                   }`}
                 >
                   {labels.patience} {formatDelta(tp.effectiveDeltas.patience)}
@@ -150,8 +150,8 @@ export function TurningPointList({
                 <span
                   className={`rounded px-2 py-0.5 ${
                     tp.effectiveDeltas.interest >= 0
-                      ? "bg-sky-500/10 text-sky-300"
-                      : "bg-rose-500/10 text-rose-300"
+                      ? "bg-sky-tint text-sky-text"
+                      : "bg-bad-tint text-bad-text"
                   }`}
                 >
                   {labels.interest} {formatDelta(tp.effectiveDeltas.interest)}
@@ -159,11 +159,11 @@ export function TurningPointList({
               </div>
 
               {tp.judgeReason && (
-                <p className="mt-2.5 text-xs text-zinc-300">{tp.judgeReason}</p>
+                <p className="mt-2.5 text-xs text-ink-2">{tp.judgeReason}</p>
               )}
 
               {tp.coachingTip && (
-                <div className="mt-2.5 flex items-start gap-1.5 text-xs text-violet-300">
+                <div className="mt-2.5 flex items-start gap-1.5 text-xs text-info-text">
                   <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>{tp.coachingTip}</span>
                 </div>

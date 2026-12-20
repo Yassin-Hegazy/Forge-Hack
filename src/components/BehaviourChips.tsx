@@ -16,12 +16,12 @@ export function BehaviourChips({ behaviours }: { behaviours?: ScoredBehaviour[] 
 
   const chip = (b: ScoredBehaviour, i: number) => {
     const style = !b.credited
-      ? "border-zinc-700 bg-zinc-900 text-zinc-500 line-through"
+      ? "border-ink bg-white text-muted-2 line-through"
       : b.polarity === "positive"
-        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+        ? "border-ink bg-good-tint text-good-text"
         : b.polarity === "negative"
-          ? "border-rose-500/30 bg-rose-500/10 text-rose-300"
-          : "border-zinc-700 bg-zinc-900 text-zinc-300";
+          ? "border-ink bg-bad-tint text-bad-text"
+          : "border-ink bg-white text-ink-2";
     const title = !b.credited
       ? "Noticed, but not credited: no exact quote from your message backed it up"
       : b.quote
@@ -43,7 +43,7 @@ export function BehaviourChips({ behaviours }: { behaviours?: ScoredBehaviour[] 
     <div className="space-y-1.5">
       {landed.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+          <span className="text-[11px] font-medium uppercase tracking-wide text-muted-2">
             What landed
           </span>
           {landed.map(chip)}
@@ -51,7 +51,7 @@ export function BehaviourChips({ behaviours }: { behaviours?: ScoredBehaviour[] 
       )}
       {cost.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+          <span className="text-[11px] font-medium uppercase tracking-wide text-muted-2">
             What cost you
           </span>
           {cost.map(chip)}
@@ -68,9 +68,9 @@ export function BehaviourChips({ behaviours }: { behaviours?: ScoredBehaviour[] 
 export function TryInstead({ text }: { text?: string }) {
   if (!text) return null;
   return (
-    <div className="rounded-lg border border-violet-500/30 bg-violet-500/10 p-2.5 text-xs">
-      <span className="font-semibold text-violet-200">Try this instead: </span>
-      <span className="text-violet-100">&ldquo;{text}&rdquo;</span>
+    <div className="rounded-lg border border-ink bg-info-tint p-2.5 text-xs">
+      <span className="font-semibold text-info-text">Try this instead: </span>
+      <span className="text-info-text">&ldquo;{text}&rdquo;</span>
     </div>
   );
 }

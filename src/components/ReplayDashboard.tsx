@@ -54,28 +54,28 @@ const OUTCOME_META: Record<
 > = {
   STRONG_WIN: {
     badge: "Strong Win",
-    style: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
-    accent: "text-emerald-300",
+    style: "border-ink bg-good-tint text-good-text",
+    accent: "text-good-text",
   },
   WIN: {
     badge: "Won Them Over",
-    style: "border-emerald-500/35 bg-emerald-500/10 text-emerald-300",
-    accent: "text-emerald-300",
+    style: "border-ink bg-good-tint text-good-text",
+    accent: "text-good-text",
   },
   PARTIAL: {
     badge: "Partial / Stalemate",
-    style: "border-amber-500/35 bg-amber-500/10 text-amber-300",
-    accent: "text-amber-300",
+    style: "border-ink bg-warn-tint text-warn-text",
+    accent: "text-warn-text",
   },
   LOSS: {
     badge: "Walk-Away / Loss",
-    style: "border-rose-500/40 bg-rose-500/10 text-rose-300",
-    accent: "text-rose-300",
+    style: "border-ink bg-bad-tint text-bad-text",
+    accent: "text-bad-text",
   },
   ONGOING: {
     badge: "Early Review",
-    style: "border-zinc-700 bg-zinc-800/80 text-zinc-200",
-    accent: "text-zinc-200",
+    style: "border-ink bg-cream text-ink",
+    accent: "text-ink",
   },
 };
 
@@ -120,21 +120,21 @@ export function ReplayDashboard({
   if (userTurns.length >= 2 && !guesses) {
     return (
       <div className="space-y-6 pb-12">
-        <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6">
+        <section className="rounded-2xl border border-ink bg-white p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide ${outcomeMeta.style}`}>
                 <Sparkles className="h-3.5 w-3.5" />
                 {outcomeMeta.badge}
               </span>
-              <h1 className="mt-3 text-2xl font-bold tracking-tight text-zinc-50">
+              <h1 className="mt-3 text-2xl font-bold tracking-tight text-ink">
                 {outcomeLabel ?? `${scenario.title} — Session Debrief`}
               </h1>
             </div>
             <button
               type="button"
               onClick={onBackToChat}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-800"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-ink bg-white px-3.5 py-2 text-xs font-medium text-ink transition hover:border-ink hover:bg-cream"
             >
               <MessageSquare className="h-3.5 w-3.5" />
               View Chat
@@ -154,7 +154,7 @@ export function ReplayDashboard({
   return (
     <div className="space-y-6 pb-12">
       {/* Outcome Hero Banner */}
-      <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6">
+      <section className="rounded-2xl border border-ink bg-white p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
@@ -164,16 +164,16 @@ export function ReplayDashboard({
                 <Sparkles className="h-3.5 w-3.5" />
                 {outcomeMeta.badge}
               </span>
-              <span className="text-xs text-zinc-400">
+              <span className="text-xs text-muted">
                 {character.avatarEmoji} {character.name} • {summary.totalTurns}{" "}
                 {summary.totalTurns === 1 ? "turn" : "turns"}
               </span>
             </div>
 
-            <h1 className="mt-3 text-2xl font-bold tracking-tight text-zinc-50">
+            <h1 className="mt-3 text-2xl font-bold tracking-tight text-ink">
               {outcomeLabel ?? `${scenario.title} — Session Debrief`}
             </h1>
-            <p className="mt-2 text-sm leading-relaxed text-zinc-300">
+            <p className="mt-2 text-sm leading-relaxed text-ink-2">
               {summary.headlineInsight}
             </p>
           </div>
@@ -182,7 +182,7 @@ export function ReplayDashboard({
             <button
               type="button"
               onClick={onBackToChat}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:border-zinc-600 hover:bg-zinc-800"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-ink bg-white px-3.5 py-2 text-xs font-medium text-ink transition hover:border-ink hover:bg-cream"
             >
               <MessageSquare className="h-3.5 w-3.5" />
               View Chat
@@ -190,7 +190,7 @@ export function ReplayDashboard({
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-violet-500"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-ink px-4 py-2 text-xs font-semibold text-white transition hover:bg-ink"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Practice Again
@@ -200,62 +200,62 @@ export function ReplayDashboard({
 
         {/* Summary Metric Tiles */}
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
-            <p className="text-[11px] uppercase tracking-wide text-zinc-500">
+          <div className="rounded-xl border border-ink bg-paper p-3.5">
+            <p className="text-[11px] uppercase tracking-wide text-muted-2">
               Final Willingness
             </p>
             <p className={`mt-1 font-mono text-xl font-bold ${outcomeMeta.accent}`}>
               {summary.finalPayoff.toFixed(1)}
-              <span className="ml-1 text-xs font-normal text-zinc-500">
+              <span className="ml-1 text-xs font-normal text-muted-2">
                 / 100
               </span>
             </p>
-            <p className="mt-0.5 text-[11px] text-zinc-400">
+            <p className="mt-0.5 text-[11px] text-muted">
               Net {summary.netPayoffChange >= 0 ? "+" : ""}
               {summary.netPayoffChange.toFixed(1)} from start
             </p>
           </div>
 
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
-            <p className="text-[11px] uppercase tracking-wide text-zinc-500">
+          <div className="rounded-xl border border-ink bg-paper p-3.5">
+            <p className="text-[11px] uppercase tracking-wide text-muted-2">
               Peak / Low Willingness
             </p>
-            <p className="mt-1 font-mono text-xl font-bold text-zinc-100">
+            <p className="mt-1 font-mono text-xl font-bold text-ink">
               {summary.peakPayoff.toFixed(1)}{" "}
-              <span className="text-sm font-normal text-zinc-500">/</span>{" "}
-              <span className="text-zinc-400">
+              <span className="text-sm font-normal text-muted-2">/</span>{" "}
+              <span className="text-muted">
                 {summary.lowestPayoff.toFixed(1)}
               </span>
             </p>
-            <p className="mt-0.5 text-[11px] text-zinc-400">
+            <p className="mt-0.5 text-[11px] text-muted">
               Walk-away line: {character.replayThresholds.reservationValue}
             </p>
           </div>
 
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
-            <p className="text-[11px] uppercase tracking-wide text-zinc-500">
+          <div className="rounded-xl border border-ink bg-paper p-3.5">
+            <p className="text-[11px] uppercase tracking-wide text-muted-2">
               Strongest / Weakest
             </p>
-            <p className="mt-1 text-sm font-semibold text-zinc-100">
+            <p className="mt-1 text-sm font-semibold text-ink">
               {axisLabels[summary.strongestAxis]}
-              <span className="mx-1.5 text-zinc-600">/</span>
-              <span className="text-zinc-400">
+              <span className="mx-1.5 text-muted-2">/</span>
+              <span className="text-muted">
                 {axisLabels[summary.weakestAxis]}
               </span>
             </p>
-            <p className="mt-1 text-[11px] text-zinc-400">
+            <p className="mt-1 text-[11px] text-muted">
               Main lever to watch next run
             </p>
           </div>
 
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
-            <p className="text-[11px] uppercase tracking-wide text-zinc-500">
+          <div className="rounded-xl border border-ink bg-paper p-3.5">
+            <p className="text-[11px] uppercase tracking-wide text-muted-2">
               Top Tactic
             </p>
-            <p className="mt-1 font-mono text-base font-bold text-violet-300">
+            <p className="mt-1 font-mono text-base font-bold text-info-text">
               {summary.mostUsedMove ?? "—"}
             </p>
-            <p className="mt-1 text-[11px] text-zinc-400">
+            <p className="mt-1 text-[11px] text-muted">
               {summary.fractureCount} fracture
               {summary.fractureCount === 1 ? "" : "s"} • {summary.backfireCount}{" "}
               backfire{summary.backfireCount === 1 ? "" : "s"}
@@ -264,35 +264,35 @@ export function ReplayDashboard({
         </div>
         {lastNego && (
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
-              <p className="text-[11px] uppercase tracking-wide text-zinc-500">
+            <div className="rounded-xl border border-ink bg-paper p-3.5">
+              <p className="text-[11px] uppercase tracking-wide text-muted-2">
                 {lastNego.dealScore !== undefined ? "Deal value" : "Their current offer"}
               </p>
               {lastNego.dealScore !== undefined ? (
-                <p className="mt-1 font-mono text-xl font-bold text-zinc-100">
+                <p className="mt-1 font-mono text-xl font-bold text-ink">
                   {`${Math.round(lastNego.dealScore * 100)}%`}
-                  <span className="ml-1 text-xs font-normal text-zinc-500">
+                  <span className="ml-1 text-xs font-normal text-muted-2">
                     of what was possible
                   </span>
                 </p>
               ) : (
-                <p className="mt-1 text-sm font-semibold text-zinc-100">No deal yet</p>
+                <p className="mt-1 text-sm font-semibold text-ink">No deal yet</p>
               )}
-              <p className="mt-0.5 text-[11px] text-zinc-400">
+              <p className="mt-0.5 text-[11px] text-muted">
                 {lastNego.decision === "WALK"
                   ? "No deal: they walked away"
                   : lastNego.termsText}
               </p>
             </div>
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
-              <p className="text-[11px] uppercase tracking-wide text-zinc-500">
+            <div className="rounded-xl border border-ink bg-paper p-3.5">
+              <p className="text-[11px] uppercase tracking-wide text-muted-2">
                 Relationship
               </p>
-              <p className="mt-1 font-mono text-xl font-bold text-zinc-100">
+              <p className="mt-1 font-mono text-xl font-bold text-ink">
                 {summary.finalPayoff.toFixed(0)}
-                <span className="ml-1 text-xs font-normal text-zinc-500">/ 100</span>
+                <span className="ml-1 text-xs font-normal text-muted-2">/ 100</span>
               </p>
-              <p className="mt-0.5 text-[11px] text-zinc-400">
+              <p className="mt-0.5 text-[11px] text-muted">
                 How they feel about working with you. It predicted satisfaction a year later better than the money did.
               </p>
             </div>
@@ -327,11 +327,11 @@ export function ReplayDashboard({
       {/* Full Turn-by-Turn Engine Breakdown (with Expandable Game-Theory Rule Trace) */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-zinc-100">
+          <h2 className="text-base font-semibold text-ink">
             Turn-by-Turn Game-Theory Breakdown
           </h2>
-          <span className="inline-flex items-center gap-1.5 text-xs text-zinc-400">
-            <Cpu className="h-3.5 w-3.5 text-violet-400" />
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted">
+            <Cpu className="h-3.5 w-3.5 text-info-text" />
             Deterministic TypeScript Engine Log
           </span>
         </div>
@@ -343,10 +343,10 @@ export function ReplayDashboard({
             return (
               <div
                 key={t.turnNumber}
-                className={`overflow-hidden rounded-xl border bg-zinc-900/50 transition ${
+                className={`overflow-hidden rounded-xl border bg-white transition ${
                   isSelected
-                    ? "border-violet-500/60"
-                    : "border-zinc-800 hover:border-zinc-700"
+                    ? "border-ink"
+                    : "border-ink hover:border-ink"
                 }`}
               >
                 <button
@@ -358,7 +358,7 @@ export function ReplayDashboard({
                   className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3 text-left"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                    <span className="rounded-md bg-zinc-800 px-2 py-0.5 font-mono text-xs font-semibold text-zinc-200">
+                    <span className="rounded-md bg-cream px-2 py-0.5 font-mono text-xs font-semibold text-ink">
                       T{t.turnNumber}
                     </span>
                     {(() => {
@@ -377,24 +377,24 @@ export function ReplayDashboard({
                       );
                     })()}
                     {t.move && (
-                      <span className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
+                      <span className="rounded-md border border-ink bg-paper px-2 py-0.5 font-mono text-[11px] text-ink-2">
                         {t.move}
                       </span>
                     )}
-                    <span className="truncate text-xs text-zinc-300">
+                    <span className="truncate text-xs text-ink-2">
                       {t.userMessage}
                     </span>
                   </div>
 
                   <div className="flex shrink-0 items-center gap-3 font-mono text-xs">
-                    <span className="hidden text-[11px] text-zinc-400 sm:inline">
+                    <span className="hidden text-[11px] text-muted sm:inline">
                       {t.stance} → {t.characterAction}
                     </span>
                     <span
                       className={`font-semibold ${
                         t.payoffDelta >= 0
-                          ? "text-emerald-400"
-                          : "text-rose-400"
+                          ? "text-good-text"
+                          : "text-bad-text"
                       }`}
                     >
                       {t.payoffAfter.toFixed(1)} (
@@ -402,38 +402,38 @@ export function ReplayDashboard({
                       {t.payoffDelta.toFixed(1)})
                     </span>
                     {isOpen ? (
-                      <ChevronUp className="h-4 w-4 text-zinc-400" />
+                      <ChevronUp className="h-4 w-4 text-muted" />
                     ) : (
-                      <ChevronDown className="h-4 w-4 text-zinc-400" />
+                      <ChevronDown className="h-4 w-4 text-muted" />
                     )}
                   </div>
                 </button>
 
                 {isOpen && (
-                  <div className="space-y-3 border-t border-zinc-800/80 bg-zinc-950/60 px-4 py-3.5 text-xs">
+                  <div className="space-y-3 border-t border-ink bg-paper px-4 py-3.5 text-xs">
                     <div className="grid gap-3 md:grid-cols-2">
                       <div>
-                        <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+                        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-2">
                           You said
                         </p>
-                        <p className="mt-1 text-zinc-200">{t.userMessage}</p>
+                        <p className="mt-1 text-ink">{t.userMessage}</p>
                       </div>
                       <div>
-                        <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+                        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-2">
                           {character.name} replied ({t.characterAction})
                         </p>
-                        <p className="mt-1 text-zinc-300">{t.characterReply}</p>
+                        <p className="mt-1 text-ink-2">{t.characterReply}</p>
                       </div>
                     </div>
 
                     {t.judgeReason && (
-                      <div className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-2.5">
-                        <span className="font-medium text-zinc-200">
+                      <div className="rounded-lg border border-ink bg-white p-2.5">
+                        <span className="font-medium text-ink">
                           Evaluation:{" "}
                         </span>
-                        <span className="text-zinc-300">{t.judgeReason}</span>
+                        <span className="text-ink-2">{t.judgeReason}</span>
                         {t.coachingTip && (
-                          <p className="mt-1 text-violet-300">
+                          <p className="mt-1 text-info-text">
                             Tip: {t.coachingTip}
                           </p>
                         )}
@@ -441,8 +441,8 @@ export function ReplayDashboard({
                     )}
 
                     {t.negotiation && (
-                      <p className="text-zinc-400">
-                        <span className="font-medium text-zinc-300">
+                      <p className="text-muted">
+                        <span className="font-medium text-ink-2">
                           {t.negotiation.decision === "COUNTER"
                             ? "Their offer: "
                             : t.negotiation.decision === "WALK"
@@ -453,9 +453,9 @@ export function ReplayDashboard({
                       </p>
                     )}
                     {(t.timing || t.delivery) && (
-                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-zinc-400">
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted">
                         {t.timing && (
-                          <span className={t.timing.silenceLevel === "none" ? "" : t.timing.silenceLevel === "awkward" ? "text-amber-300" : "text-rose-300"}>
+                          <span className={t.timing.silenceLevel === "none" ? "" : t.timing.silenceLevel === "awkward" ? "text-warn-text" : "text-bad-text"}>
                             {t.timing.mode === "voice" ? "Spoke" : "Typed"} after{" "}
                             {(t.timing.silentMs / 1000).toFixed(1)}s of silence
                             {t.timing.silenceLevel === "awkward" ? " (awkward)" : t.timing.silenceLevel === "long" ? " (long)" : ""}
@@ -466,14 +466,14 @@ export function ReplayDashboard({
                       </div>
                     )}
                     {t.deliveryNotes && t.deliveryNotes.length > 0 && (
-                      <ul className="list-disc pl-5 text-zinc-400">
+                      <ul className="list-disc pl-5 text-muted">
                         {t.deliveryNotes.map((n, i) => (
                           <li key={i}>{n}</li>
                         ))}
                       </ul>
                     )}
                     {t.fractureType && (
-                      <p className="text-rose-300">
+                      <p className="text-bad-text">
                         {t.fractureType === "integrity"
                           ? "Integrity breach: trust rebuilds slowly and never fully returns this session."
                           : "Competence slip: own it and fix it to repair trust quickly."}
@@ -486,7 +486,7 @@ export function ReplayDashboard({
                       <button
                         type="button"
                         onClick={() => onRetryFromTurn(t.turnNumber)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/40 bg-violet-500/10 px-3 py-1.5 text-xs font-medium text-violet-200 transition hover:bg-violet-500/20"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-ink bg-info-tint px-3 py-1.5 text-xs font-medium text-info-text transition hover:bg-info-tint"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                         Retry from this turn
@@ -496,13 +496,13 @@ export function ReplayDashboard({
                     {/* Exact Game-Theory Rule Trace */}
                     {t.ruleTrace.length > 0 && (
                       <div>
-                        <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+                        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-2">
                           Engine Rules Fired
                         </p>
-                        <ul className="mt-1.5 space-y-1 font-mono text-[11px] text-zinc-400">
+                        <ul className="mt-1.5 space-y-1 font-mono text-[11px] text-muted">
                           {t.ruleTrace.map((rule, i) => (
                             <li key={i} className="flex items-start gap-2">
-                              <span className="text-violet-400">•</span>
+                              <span className="text-info-text">•</span>
                               <span>{rule}</span>
                             </li>
                           ))}
@@ -520,7 +520,7 @@ export function ReplayDashboard({
       <div className="flex justify-center pt-2">
         <Link
           href="/"
-          className="text-xs font-medium text-zinc-400 underline-offset-4 transition hover:text-zinc-200 hover:underline"
+          className="text-xs font-medium text-muted underline-offset-4 transition hover:text-ink hover:underline"
         >
           ← Choose another scenario or character
         </Link>

@@ -21,12 +21,12 @@ import type {
 } from "@/lib/types";
 import { BehaviourChips } from "./BehaviourChips";
 
-const card = "rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5";
+const card = "rounded-2xl border border-ink bg-white p-5";
 const pill = (active: boolean) =>
   `rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
     active
-      ? "border-violet-500/60 bg-violet-500/20 text-violet-100"
-      : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-600"
+      ? "border-ink bg-info-tint text-info-text"
+      : "border-ink bg-white text-ink-2 hover:border-ink"
   }`;
 
 // -----------------------------------------------------------------------------
@@ -54,12 +54,12 @@ export function PreChatPrediction({
   };
 
   return (
-    <div className="rounded-xl border border-violet-500/30 bg-violet-500/5 p-4 text-xs text-zinc-300">
-      <p className="flex items-center gap-1.5 font-semibold text-zinc-100">
-        <Gauge className="h-4 w-4 text-violet-400" />
+    <div className="rounded-xl border border-ink bg-info-tint p-4 text-xs text-ink-2">
+      <p className="flex items-center gap-1.5 font-semibold text-ink">
+        <Gauge className="h-4 w-4 text-info-text" />
         Before you start: how do you think this will go?
       </p>
-      <p className="mt-1 text-zinc-400">
+      <p className="mt-1 text-muted">
         Your guess is compared with what actually happens at the end, so your confidence gets more accurate over time.
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
@@ -70,35 +70,35 @@ export function PreChatPrediction({
         ))}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <span className="text-zinc-400">How sure are you?</span>
+        <span className="text-muted">How sure are you?</span>
         {([1, 2, 3, 4, 5] as const).map((c) => (
           <button key={c} type="button" className={pill(confidence === c)} onClick={() => setConfidence(c)}>
             {c}
           </button>
         ))}
-        <span className="text-zinc-500">(1 = guessing, 5 = certain)</span>
+        <span className="text-muted-2">(1 = guessing, 5 = certain)</span>
       </div>
       {nego && (
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           <label className="flex flex-col gap-1">
-            <span className="text-zinc-400">Your target {nego.label} (optional)</span>
+            <span className="text-muted">Your target {nego.label} (optional)</span>
             <input
               value={target}
               onChange={(e) => setTarget(e.target.value)}
               placeholder="e.g. 100k"
-              className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-zinc-100 outline-none focus:border-violet-500/60"
+              className="rounded-lg border border-ink bg-white px-2.5 py-1.5 text-ink outline-none focus:border-ink"
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-zinc-400">The least you'd accept (optional)</span>
+            <span className="text-muted">The least you'd accept (optional)</span>
             <input
               value={walkAway}
               onChange={(e) => setWalkAway(e.target.value)}
               placeholder="e.g. 95k"
-              className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-zinc-100 outline-none focus:border-violet-500/60"
+              className="rounded-lg border border-ink bg-white px-2.5 py-1.5 text-ink outline-none focus:border-ink"
             />
           </label>
-          <p className="text-[11px] text-zinc-500 sm:col-span-2">
+          <p className="text-[11px] text-muted-2 sm:col-span-2">
             Setting a target first protects you from reading their shrinking concessions as &ldquo;that&apos;s my limit&rdquo;.
           </p>
         </div>
@@ -117,11 +117,11 @@ export function PreChatPrediction({
               ...(nego && parseMoney(walkAway) ? { walkAway: parseMoney(walkAway) } : {}),
             })
           }
-          className="rounded-lg bg-violet-600 px-3 py-1.5 font-semibold text-white transition hover:bg-violet-500 disabled:opacity-40"
+          className="rounded-lg bg-ink px-3 py-1.5 font-semibold text-white transition hover:bg-ink disabled:opacity-40"
         >
           Lock in my guess
         </button>
-        <button type="button" onClick={onSkip} className="px-2 py-1.5 text-zinc-500 hover:text-zinc-300">
+        <button type="button" onClick={onSkip} className="px-2 py-1.5 text-muted-2 hover:text-ink-2">
           Skip
         </button>
       </div>
@@ -153,11 +153,11 @@ export function PredictTurningPoints({
           onClick={() => set(t.turnNumber)}
           className={`flex w-full items-start gap-2 rounded-lg border px-3 py-2 text-left text-xs transition ${
             value === t.turnNumber
-              ? "border-violet-500/60 bg-violet-500/15 text-violet-100"
-              : "border-zinc-800 bg-zinc-950/60 text-zinc-300 hover:border-zinc-700"
+              ? "border-ink bg-info-tint text-info-text"
+              : "border-ink bg-paper text-ink-2 hover:border-ink"
           }`}
         >
-          <span className="font-mono text-zinc-400">T{t.turnNumber}</span>
+          <span className="font-mono text-muted">T{t.turnNumber}</span>
           <span className="line-clamp-2">{t.userMessage}</span>
         </button>
       ))}
@@ -169,20 +169,20 @@ export function PredictTurningPoints({
 
   return (
     <section className={card}>
-      <h2 className="flex items-center gap-2 text-base font-semibold text-zinc-100">
-        <Crosshair className="h-4 w-4 text-violet-400" />
+      <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+        <Crosshair className="h-4 w-4 text-info-text" />
         Before the reveal: where did it turn?
       </h2>
-      <p className="mt-1 text-xs text-zinc-400">
+      <p className="mt-1 text-xs text-muted">
         Make your call from how they reacted. Then you&apos;ll see the hidden mood and whether you read them right.
       </p>
       <div className="mt-4 grid gap-5 md:grid-cols-2">
         <div>
-          <p className="text-xs font-semibold text-emerald-300">Where did you win them over most?</p>
+          <p className="text-xs font-semibold text-good-text">Where did you win them over most?</p>
           {picker(won, setWon)}
         </div>
         <div>
-          <p className="text-xs font-semibold text-rose-300">Where did you lose them most?</p>
+          <p className="text-xs font-semibold text-bad-text">Where did you lose them most?</p>
           {picker(lost, setLost)}
         </div>
       </div>
@@ -190,7 +190,7 @@ export function PredictTurningPoints({
         type="button"
         disabled={won === undefined || lost === undefined}
         onClick={() => onReveal({ won: won ?? null, lost: lost ?? null })}
-        className="mt-4 rounded-xl bg-violet-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-violet-500 disabled:opacity-40"
+        className="mt-4 rounded-xl bg-ink px-4 py-2 text-sm font-semibold text-white transition hover:bg-ink disabled:opacity-40"
       >
         Reveal the hidden mood
       </button>
@@ -214,19 +214,19 @@ export function GuessComparison({
   const row = (label: string, guess: number | null, actual: number | null) => {
     const right = guess === actual;
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2 text-xs">
-        <span className="text-zinc-300">{label}</span>
-        <span className="text-zinc-400">
-          You said <span className="text-zinc-100">{fmt(guess)}</span> · actually{" "}
-          <span className="text-zinc-100">{fmt(actual)}</span>{" "}
-          <span className={right ? "text-emerald-300" : "text-amber-300"}>{right ? "✓ read them right" : "✗ missed it"}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink bg-paper px-3 py-2 text-xs">
+        <span className="text-ink-2">{label}</span>
+        <span className="text-muted">
+          You said <span className="text-ink">{fmt(guess)}</span> · actually{" "}
+          <span className="text-ink">{fmt(actual)}</span>{" "}
+          <span className={right ? "text-good-text" : "text-warn-text"}>{right ? "✓ read them right" : "✗ missed it"}</span>
         </span>
       </div>
     );
   };
   return (
     <section className={card}>
-      <h2 className="text-base font-semibold text-zinc-100">How well did you read them?</h2>
+      <h2 className="text-base font-semibold text-ink">How well did you read them?</h2>
       <div className="mt-3 space-y-2">
         {row("Best moment", guesses.won, actualWon)}
         {row("Worst moment", guesses.lost, actualLost)}
@@ -260,15 +260,15 @@ export function CalibrationPanel({
 
   return (
     <section className={card}>
-      <h2 className="flex items-center gap-2 text-base font-semibold text-zinc-100">
-        <Target className="h-4 w-4 text-violet-400" />
+      <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+        <Target className="h-4 w-4 text-info-text" />
         Your prediction vs reality
       </h2>
-      <p className="mt-2 text-sm text-zinc-300">
-        You predicted <span className="font-semibold text-zinc-100">{PREDICTED_LABEL[prediction.outcome]}</span>{" "}
+      <p className="mt-2 text-sm text-ink-2">
+        You predicted <span className="font-semibold text-ink">{PREDICTED_LABEL[prediction.outcome]}</span>{" "}
         (confidence {prediction.confidence}/5). It ended as{" "}
-        <span className="font-semibold text-zinc-100">{PREDICTED_LABEL[actual]}</span>.{" "}
-        <span className={hit ? "text-emerald-300" : "text-amber-300"}>
+        <span className="font-semibold text-ink">{PREDICTED_LABEL[actual]}</span>.{" "}
+        <span className={hit ? "text-good-text" : "text-warn-text"}>
           {hit
             ? "Your read was accurate."
             : prediction.confidence >= 4
@@ -277,12 +277,12 @@ export function CalibrationPanel({
         </span>
       </p>
       {(prediction.target !== undefined || prediction.walkAway !== undefined) && (
-        <p className="mt-2 text-xs text-zinc-400">
+        <p className="mt-2 text-xs text-muted">
           {prediction.target !== undefined && <>Target: {money(prediction.target)}. </>}
           {prediction.walkAway !== undefined && <>Least you&apos;d accept: {money(prediction.walkAway)}. </>}
           {dealBase !== undefined ? (
             <>
-              Result: <span className="text-zinc-200">{money(dealBase)}</span>
+              Result: <span className="text-ink">{money(dealBase)}</span>
               {prediction.walkAway !== undefined && dealBase < prediction.walkAway
                 ? " (below your own walk-away line)."
                 : prediction.target !== undefined && dealBase >= prediction.target
@@ -295,7 +295,7 @@ export function CalibrationPanel({
         </p>
       )}
       {stats && stats.runs >= 2 && (
-        <p className="mt-2 text-xs text-zinc-400">
+        <p className="mt-2 text-xs text-muted">
           Across your last {stats.runs} runs your prediction was right {stats.hits} times
           {stats.confidentRuns > 0 && <> ({stats.confidentHits} of {stats.confidentRuns} when you said 4–5)</>}.
           {stats.overconfident > stats.underconfident
@@ -328,21 +328,21 @@ export function RetryComparison({
   if (!redo) return null;
   const last = turns[turns.length - 1];
   const side = (title: string, t: TurnRecord, finalText: string) => (
-    <div className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3 text-xs">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">{title}</p>
-      <p className="text-zinc-200">&ldquo;{t.userMessage}&rdquo;</p>
-      <p className={t.payoffDelta >= 0 ? "text-emerald-300" : "text-rose-300"}>
+    <div className="space-y-2 rounded-xl border border-ink bg-paper p-3 text-xs">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-2">{title}</p>
+      <p className="text-ink">&ldquo;{t.userMessage}&rdquo;</p>
+      <p className={t.payoffDelta >= 0 ? "text-good-text" : "text-bad-text"}>
         Willingness {t.payoffDelta >= 0 ? "+" : ""}
         {t.payoffDelta.toFixed(1)} this turn
       </p>
       <BehaviourChips behaviours={t.behaviours} />
-      <p className="text-zinc-400">{finalText}</p>
+      <p className="text-muted">{finalText}</p>
     </div>
   );
   return (
     <section className={card}>
-      <h2 className="flex items-center gap-2 text-base font-semibold text-zinc-100">
-        <RotateCcw className="h-4 w-4 text-violet-400" />
+      <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+        <RotateCcw className="h-4 w-4 text-info-text" />
         Turn {retry.fromTurn}: original vs retry
       </h2>
       <div className="mt-3 grid gap-3 md:grid-cols-2">

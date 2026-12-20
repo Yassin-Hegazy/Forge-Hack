@@ -142,8 +142,8 @@ export function VoiceInput({
       title={status === "recording" ? "Stop and transcribe" : "Speak your reply"}
       className={`inline-flex h-[46px] min-w-[46px] items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-45 ${
         status === "recording"
-          ? "animate-pulse bg-rose-600 text-white"
-          : "border border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-violet-500/60"
+          ? "animate-pulse bg-bad text-white"
+          : "border border-ink bg-white text-ink hover:border-ink"
       }`}
     >
       {status === "recording" ? (
