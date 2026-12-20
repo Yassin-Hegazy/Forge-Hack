@@ -54,27 +54,27 @@ const OUTCOME_META: Record<
 > = {
   STRONG_WIN: {
     badge: "Strong Win",
-    style: "border-ink bg-good-tint text-good-text",
+    style: "bg-good-tint text-ink",
     accent: "text-good-text",
   },
   WIN: {
     badge: "Won Them Over",
-    style: "border-ink bg-good-tint text-good-text",
+    style: "bg-good-tint text-ink",
     accent: "text-good-text",
   },
   PARTIAL: {
     badge: "Partial / Stalemate",
-    style: "border-ink bg-warn-tint text-warn-text",
+    style: "bg-warn-tint text-ink",
     accent: "text-warn-text",
   },
   LOSS: {
     badge: "Walk-Away / Loss",
-    style: "border-ink bg-bad-tint text-bad-text",
+    style: "bg-bad-tint text-ink",
     accent: "text-bad-text",
   },
   ONGOING: {
     badge: "Early Review",
-    style: "border-ink bg-cream text-ink",
+    style: "bg-cream text-ink",
     accent: "text-ink",
   },
 };
@@ -120,10 +120,10 @@ export function ReplayDashboard({
   if (userTurns.length >= 2 && !guesses) {
     return (
       <div className="space-y-6 pb-12">
-        <section className="rounded-2xl border border-ink bg-white p-6">
+        <section className="pop-card p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide ${outcomeMeta.style}`}>
+              <span className={`pop-chip px-3 py-1 text-xs ${outcomeMeta.style}`}>
                 <Sparkles className="h-3.5 w-3.5" />
                 {outcomeMeta.badge}
               </span>
@@ -154,12 +154,12 @@ export function ReplayDashboard({
   return (
     <div className="space-y-6 pb-12">
       {/* Outcome Hero Banner */}
-      <section className="rounded-2xl border border-ink bg-white p-6">
+      <section className="pop-card p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide ${outcomeMeta.style}`}
+                className={`pop-chip px-3 py-1 text-xs ${outcomeMeta.style}`}
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 {outcomeMeta.badge}
@@ -200,8 +200,8 @@ export function ReplayDashboard({
 
         {/* Summary Metric Tiles */}
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-xl border border-ink bg-paper p-3.5">
-            <p className="text-[11px] uppercase tracking-wide text-muted-2">
+          <div className="rounded-2xl border-2 border-ink bg-[var(--sit-tint)] p-3.5">
+            <p className="text-xs font-semibold text-ink-2">
               Final Willingness
             </p>
             <p className={`mt-1 font-mono text-xl font-bold ${outcomeMeta.accent}`}>
@@ -216,8 +216,8 @@ export function ReplayDashboard({
             </p>
           </div>
 
-          <div className="rounded-xl border border-ink bg-paper p-3.5">
-            <p className="text-[11px] uppercase tracking-wide text-muted-2">
+          <div className="rounded-2xl border-2 border-ink bg-[var(--sit-tint)] p-3.5">
+            <p className="text-xs font-semibold text-ink-2">
               Peak / Low Willingness
             </p>
             <p className="mt-1 font-mono text-xl font-bold text-ink">
@@ -232,8 +232,8 @@ export function ReplayDashboard({
             </p>
           </div>
 
-          <div className="rounded-xl border border-ink bg-paper p-3.5">
-            <p className="text-[11px] uppercase tracking-wide text-muted-2">
+          <div className="rounded-2xl border-2 border-ink bg-[var(--sit-tint)] p-3.5">
+            <p className="text-xs font-semibold text-ink-2">
               Strongest / Weakest
             </p>
             <p className="mt-1 text-sm font-semibold text-ink">
@@ -248,11 +248,11 @@ export function ReplayDashboard({
             </p>
           </div>
 
-          <div className="rounded-xl border border-ink bg-paper p-3.5">
-            <p className="text-[11px] uppercase tracking-wide text-muted-2">
+          <div className="rounded-2xl border-2 border-ink bg-[var(--sit-tint)] p-3.5">
+            <p className="text-xs font-semibold text-ink-2">
               Top Tactic
             </p>
-            <p className="mt-1 font-mono text-base font-bold text-info-text">
+            <p className="mt-1 font-mono text-base font-bold text-ink">
               {summary.mostUsedMove ?? "—"}
             </p>
             <p className="mt-1 text-[11px] text-muted">
@@ -264,8 +264,8 @@ export function ReplayDashboard({
         </div>
         {lastNego && (
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-ink bg-paper p-3.5">
-              <p className="text-[11px] uppercase tracking-wide text-muted-2">
+            <div className="rounded-2xl border-2 border-ink bg-[var(--sit-tint)] p-3.5">
+              <p className="text-xs font-semibold text-ink-2">
                 {lastNego.dealScore !== undefined ? "Deal value" : "Their current offer"}
               </p>
               {lastNego.dealScore !== undefined ? (
@@ -284,8 +284,8 @@ export function ReplayDashboard({
                   : lastNego.termsText}
               </p>
             </div>
-            <div className="rounded-xl border border-ink bg-paper p-3.5">
-              <p className="text-[11px] uppercase tracking-wide text-muted-2">
+            <div className="rounded-2xl border-2 border-ink bg-[var(--sit-tint)] p-3.5">
+              <p className="text-xs font-semibold text-ink-2">
                 Relationship
               </p>
               <p className="mt-1 font-mono text-xl font-bold text-ink">
@@ -331,7 +331,7 @@ export function ReplayDashboard({
             Turn-by-Turn Game-Theory Breakdown
           </h2>
           <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-            <Cpu className="h-3.5 w-3.5 text-info-text" />
+            <Cpu className="h-3.5 w-3.5" />
             Deterministic TypeScript Engine Log
           </span>
         </div>
@@ -343,10 +343,8 @@ export function ReplayDashboard({
             return (
               <div
                 key={t.turnNumber}
-                className={`overflow-hidden rounded-xl border bg-white transition ${
-                  isSelected
-                    ? "border-ink"
-                    : "border-ink hover:border-ink"
+                className={`overflow-hidden rounded-2xl border-2 border-ink bg-white transition ${
+                  isSelected ? "shadow-[4px_4px_0_var(--sit)]" : "shadow-[2px_2px_0_#111]"
                 }`}
               >
                 <button
@@ -413,13 +411,13 @@ export function ReplayDashboard({
                   <div className="space-y-3 border-t border-ink bg-paper px-4 py-3.5 text-xs">
                     <div className="grid gap-3 md:grid-cols-2">
                       <div>
-                        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-2">
+                        <p className="text-xs font-semibold text-ink-2">
                           You said
                         </p>
                         <p className="mt-1 text-ink">{t.userMessage}</p>
                       </div>
                       <div>
-                        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-2">
+                        <p className="text-xs font-semibold text-ink-2">
                           {character.name} replied ({t.characterAction})
                         </p>
                         <p className="mt-1 text-ink-2">{t.characterReply}</p>
@@ -427,13 +425,13 @@ export function ReplayDashboard({
                     </div>
 
                     {t.judgeReason && (
-                      <div className="rounded-lg border border-ink bg-white p-2.5">
+                      <div className="rounded-2xl border-2 border-ink bg-white p-2.5">
                         <span className="font-medium text-ink">
                           Evaluation:{" "}
                         </span>
                         <span className="text-ink-2">{t.judgeReason}</span>
                         {t.coachingTip && (
-                          <p className="mt-1 text-info-text">
+                          <p className="mt-1 font-medium text-ink">
                             Tip: {t.coachingTip}
                           </p>
                         )}
@@ -486,7 +484,7 @@ export function ReplayDashboard({
                       <button
                         type="button"
                         onClick={() => onRetryFromTurn(t.turnNumber)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-ink bg-info-tint px-3 py-1.5 text-xs font-medium text-info-text transition hover:bg-info-tint"
+                        className="pop-btn pop-btn-secondary px-3.5 py-1.5 text-xs"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                         Retry from this turn
@@ -496,13 +494,13 @@ export function ReplayDashboard({
                     {/* Exact Game-Theory Rule Trace */}
                     {t.ruleTrace.length > 0 && (
                       <div>
-                        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-2">
+                        <p className="text-xs font-semibold text-ink-2">
                           Engine Rules Fired
                         </p>
                         <ul className="mt-1.5 space-y-1 font-mono text-[11px] text-muted">
                           {t.ruleTrace.map((rule, i) => (
                             <li key={i} className="flex items-start gap-2">
-                              <span className="text-info-text">•</span>
+                              <span className="text-ink">•</span>
                               <span>{rule}</span>
                             </li>
                           ))}

@@ -3,68 +3,51 @@
 import { useState } from "react";
 import type { PublicScenario, ScenarioCategory } from "@/lib/types";
 import { ScenarioCard } from "./ScenarioCard";
+import { SITUATION_LABELS } from "./ui";
 
-const FILTER_OPTIONS: Array<{ value: "all" | ScenarioCategory; label: string }> = [
-  { value: "all", label: "All Situations" },
-  { value: "negotiation", label: "Negotiation" },
-  { value: "interview", label: "Job Interview" },
-  { value: "social", label: "Meeting Someone" },
-  { value: "conflict", label: "Hard Conversation" },
-  { value: "networking", label: "Networking" },
-];
+const FILTERS: Array<"all" | ScenarioCategory> = ["all", "negotiation", "interview", "social", "conflict", "networking"];
 
-interface ScenarioPickerProps {
-  scenarios: PublicScenario[];
-}
-
-export function ScenarioPicker({ scenarios }: ScenarioPickerProps) {
-  const [activeCategory, setActiveCategory] = useState<
-    "all" | ScenarioCategory
-  >("all");
-
-  const visibleScenarios =
-    activeCategory === "all"
-      ? scenarios
-      : scenarios.filter((s) => s.category === activeCategory);
-
-  const totalCharacters = scenarios.reduce(
-    (sum, s) => sum + s.characters.length,
-    0
-  );
+export function ScenarioPicker({ scenarios }: { scenarios: PublicScenario[] }) {
+  const [active, setActive] = useState<"all" | ScenarioCategory>("all");
+  const visible = active === "all" ? scenarios : scenarios.filter((s) => s.category === active);
+  const people = scenarios.reduce((sum, s) => sum + s.characters.length, 0);
 
   return (
-    <div className="mt-10">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {FILTER_OPTIONS.map((opt) => {
-            const active = activeCategory === opt.value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => setActiveCategory(opt.value)}
-                className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
-                  active
-                    ? "border-ink bg-info-tint text-info-text"
-                    : "border-ink bg-white text-muted hover:border-ink hover:text-ink"
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
-
-        <span className="text-xs text-muted-2">
-          {scenarios.length} situations • {totalCharacters} characters
+    <section id="people" className="mt-14 scroll-mt-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2 className="font-display text-3xl font-extrabold tracking-tight">Who do you want to talk to?</h2>
+        <span className="text-sm text-muted">
+          {people} people · {scenarios.length} situations
         </span>
       </div>
 
-      <div className="mt-6 space-y-6">
-        {visibleScenarios.map((scenario) => (
+      <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Filter by situation">
+        {FILTERS.map((f) => {
+          const on = active === f;
+          return (
+            <button
+              key={f}
+              type="button"
+              data-sit={f === "all" ? undefined : f}
+              aria-pressed={on}
+              onClick={() => setActive(f)}
+              className={`rounded-full border-2 border-ink px-4 py-1.5 text-sm font-semibold transition ${
+                on
+                  ? `${f === "all" ? "bg-ink text-white" : "bg-[var(--sit-tint)] text-ink"} shadow-[3px_3px_0_#111]`
+                  : "bg-white text-ink-2 hover:bg-cream"
+              }`}
+            >
+              {f === "all" ? "Everyone" : SITUATION_LABELS[f]}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-8 space-y-12">
+        {visible.map((scenario) => (
           <ScenarioCard key={scenario.id} scenario={scenario} />
         ))}
       </div>
-    </div>
+    </section>
   );
 }

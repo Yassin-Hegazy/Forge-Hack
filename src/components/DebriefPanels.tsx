@@ -21,7 +21,7 @@ import type {
 } from "@/lib/types";
 import { BehaviourChips } from "./BehaviourChips";
 
-const card = "rounded-2xl border border-ink bg-white p-5";
+const card = "pop-card p-5";
 const pill = (active: boolean) =>
   `rounded-full border-2 border-ink px-3 py-1 text-xs font-semibold transition ${
     active ? "bg-[var(--sit-tint)] text-ink shadow-[2px_2px_0_#111]" : "bg-white text-ink-2 hover:bg-cream"
@@ -52,9 +52,9 @@ export function PreChatPrediction({
   };
 
   return (
-    <div className="rounded-xl border border-ink bg-info-tint p-4 text-xs text-ink-2">
-      <p className="flex items-center gap-1.5 font-semibold text-ink">
-        <Gauge className="h-4 w-4 text-info-text" />
+    <div className="rounded-[20px] border-2 border-ink bg-white p-5 text-xs text-ink-2 shadow-[4px_4px_0_var(--sit)]">
+      <p className="flex items-center gap-1.5 font-display text-base font-bold text-ink">
+        <Gauge className="h-5 w-5" />
         Before you start: how do you think this will go?
       </p>
       <p className="mt-1 text-muted">
@@ -166,7 +166,7 @@ export function PredictTurningPoints({
   return (
     <section className={card}>
       <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-        <Crosshair className="h-4 w-4 text-info-text" />
+        <Crosshair className="h-4 w-4 text-ink" />
         Before the reveal: where did it turn?
       </h2>
       <p className="mt-1 text-xs text-muted">
@@ -210,7 +210,7 @@ export function GuessComparison({
   const row = (label: string, guess: number | null, actual: number | null) => {
     const right = guess === actual;
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink bg-paper px-3 py-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-ink bg-paper px-3 py-2 text-xs">
         <span className="text-ink-2">{label}</span>
         <span className="text-muted">
           You said <span className="text-ink">{fmt(guess)}</span> · actually{" "}
@@ -257,7 +257,7 @@ export function CalibrationPanel({
   return (
     <section className={card}>
       <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-        <Target className="h-4 w-4 text-info-text" />
+        <Target className="h-4 w-4 text-ink" />
         Your prediction vs reality
       </h2>
       <p className="mt-2 text-sm text-ink-2">
@@ -324,8 +324,8 @@ export function RetryComparison({
   if (!redo) return null;
   const last = turns[turns.length - 1];
   const side = (title: string, t: TurnRecord, finalText: string) => (
-    <div className="space-y-2 rounded-xl border border-ink bg-paper p-3 text-xs">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-2">{title}</p>
+    <div className="space-y-2 rounded-2xl border-2 border-ink bg-paper p-3 text-xs">
+      <p className="text-xs font-semibold text-ink-2">{title}</p>
       <p className="text-ink">&ldquo;{t.userMessage}&rdquo;</p>
       <p className={t.payoffDelta >= 0 ? "text-good-text" : "text-bad-text"}>
         Willingness {t.payoffDelta >= 0 ? "+" : ""}
@@ -338,7 +338,7 @@ export function RetryComparison({
   return (
     <section className={card}>
       <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-        <RotateCcw className="h-4 w-4 text-info-text" />
+        <RotateCcw className="h-4 w-4 text-ink" />
         Turn {retry.fromTurn}: original vs retry
       </h2>
       <div className="mt-3 grid gap-3 md:grid-cols-2">

@@ -157,6 +157,7 @@ h3,
     font-size: 0.75rem;
     font-weight: 600;
     line-height: 1.4;
+    white-space: nowrap;
   }
 
   /* Lift-on-hover for clickable cards */

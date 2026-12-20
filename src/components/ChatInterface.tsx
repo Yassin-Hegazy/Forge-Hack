@@ -23,6 +23,7 @@ import { PreChatPrediction } from "./DebriefPanels";
 import { SilenceRing } from "./SilenceRing";
 import { VoiceInput } from "./VoiceInput";
 import { CharacterFace } from "./CharacterFace";
+import { DifficultyChip } from "./ui";
 import type { AwkwardLevel, Delivery, InputMode } from "@/lib/engine/conversationFlow";
 
 interface ChatInterfaceProps {
@@ -70,25 +71,25 @@ const OUTCOME_BANNER_STYLE: Record<
     border: "border-ink",
     bg: "bg-good-tint",
     badge: "bg-good-tint text-good-text",
-    title: "Strong Win",
+    title: "Strong win",
   },
   WIN: {
     border: "border-ink",
     bg: "bg-good-tint",
     badge: "bg-good-tint text-good-text",
-    title: "Won Them Over",
+    title: "Won them over",
   },
   PARTIAL: {
     border: "border-ink",
     bg: "bg-warn-tint",
     badge: "bg-warn-tint text-warn-text",
-    title: "Partial / Stalemate",
+    title: "Partial",
   },
   LOSS: {
     border: "border-ink",
     bg: "bg-bad-tint",
     badge: "bg-bad-tint text-bad-text",
-    title: "Lost the Room",
+    title: "Lost them",
   },
 };
 
@@ -156,9 +157,9 @@ export function ChatInterface({
   }
 
   return (
-    <div className="flex h-[calc(100vh-8.5rem)] min-h-[540px] flex-col overflow-hidden rounded-2xl border border-ink bg-white">
+    <div data-sit={scenario.category} className="pop-card flex h-[calc(100vh-8.5rem)] min-h-[540px] flex-col overflow-hidden">
       {/* Top Room Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink bg-paper px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-ink bg-white px-5 py-3.5">
         <div className="flex items-center gap-3">
           {face ? (
             <span className="shrink-0 lg:hidden">{faceEl(48)}</span>
@@ -170,16 +171,14 @@ export function ChatInterface({
             {character.avatarEmoji}
           </span>
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-base font-semibold text-ink">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h1 className="whitespace-nowrap font-display text-xl font-bold text-ink">
                 {character.name}
               </h1>
-              <span className="rounded-full border border-ink bg-white px-2 py-0.5 text-[11px] text-muted">
-                {character.difficulty}
-              </span>
+              <DifficultyChip difficulty={character.difficulty} />
               {providerBadge === "mock" && (
-                <span className="rounded-full border border-ink bg-sky-tint px-2 py-0.5 text-[11px] font-medium text-sky-text">
-                  Offline Sim Mode
+                <span className="pop-chip bg-cream text-ink" title="No API key: replies come from offline templates">
+                  Offline mode
                 </span>
               )}
             </div>
@@ -189,10 +188,10 @@ export function ChatInterface({
 
         <div className="flex flex-wrap items-center gap-2">
           <div
-            className="flex items-center gap-1.5 rounded-lg border border-ink bg-white px-2.5 py-1.5 text-xs text-ink-2"
+            className="flex items-center gap-1.5 rounded-full border-2 border-ink bg-white px-3 py-1 text-xs font-medium text-ink-2"
             title="Hidden mood dimensions stay locked until the end-of-session replay"
           >
-            <Lock className="h-3.5 w-3.5 text-info-text" />
+            <Lock className="h-3.5 w-3.5 text-ink" />
             <span className="hidden sm:inline">Mood hidden</span>
             <span className="text-muted-2">•</span>
             <span className="font-mono text-ink">
@@ -203,12 +202,8 @@ export function ChatInterface({
           {vibe && (
             <span
               title="How the conversation feels: silences, pauses, short replies and topic jumps make it awkward"
-              className={`rounded-lg border px-2.5 py-1.5 text-xs ${
-                vibe === "awkward"
-                  ? "border-ink bg-bad-tint text-bad-text"
-                  : vibe === "a bit awkward"
-                    ? "border-ink bg-warn-tint text-warn-text"
-                    : "border-ink bg-white text-ink-2"
+              className={`pop-chip py-1 text-ink ${
+                vibe === "awkward" ? "bg-bad-tint" : vibe === "a bit awkward" ? "bg-warn-tint" : "bg-good-tint"
               }`}
             >
               Vibe: {vibe}
@@ -221,7 +216,7 @@ export function ChatInterface({
               onClick={onEndEarly}
               className="pop-btn pop-btn-secondary px-3 py-1.5 text-xs"
             >
-              <BarChart3 className="h-3.5 w-3.5 text-info-text" />
+              <BarChart3 className="h-3.5 w-3.5" />
               End & Review
             </button>
           )}
@@ -241,17 +236,17 @@ export function ChatInterface({
       </div>
 
       {/* Compact Objective Bar */}
-      <div className="border-b border-ink bg-paper px-5 py-2 text-xs text-muted">
-        <span className="font-medium text-ink-2">{scenario.title}:</span>{" "}
+      <div className="border-b-2 border-ink bg-[var(--sit-tint)] px-5 py-2 text-xs text-ink-2">
+        <span className="font-bold text-ink">Your goal:</span>{" "}
         {scenario.userObjective}
       </div>
 
       <div className="flex min-h-0 flex-1">
       {face && (
-        <aside className="hidden w-56 shrink-0 flex-col items-center gap-3 border-r border-ink bg-paper px-4 py-6 lg:flex">
-          {faceEl(176)}
-          <p className="text-sm font-medium text-ink">{character.name.split(" ").slice(0, 2).join(" ")}</p>
-          <p className="text-center text-[11px] leading-relaxed text-muted-2">
+        <aside className="hidden w-60 shrink-0 flex-col items-center gap-3 border-r-2 border-ink bg-paper px-4 py-7 lg:flex">
+          {faceEl(184)}
+          <p className="font-display text-lg font-bold text-ink">{character.name.split(" ").slice(0, 2).join(" ")}</p>
+          <p className="text-center text-xs leading-relaxed text-muted">
             Watch their face. It shows roughly how it&apos;s going, but people hide things.
           </p>
         </aside>
@@ -268,14 +263,12 @@ export function ChatInterface({
               className={`flex ${isUser ? "justify-end" : "justify-start"}`}
             >
               <div
-                className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[75%] ${
-                  isUser
-                    ? "rounded-br-sm bg-ink text-white shadow-sm"
-                    : "rounded-bl-sm border border-ink bg-paper text-ink"
+                className={`max-w-[82%] rounded-[20px] border-2 border-ink px-4 py-3 text-[15px] leading-relaxed text-ink shadow-[3px_3px_0_#111] sm:max-w-[75%] ${
+                  isUser ? "rounded-br-md bg-[var(--sit-tint)]" : "rounded-bl-md bg-white"
                 }`}
               >
                 {!isUser && (
-                  <p className="mb-1 text-[11px] font-medium text-muted">
+                  <p className="mb-1 text-xs font-bold text-ink">
                     {character.name}
                   </p>
                 )}
@@ -293,10 +286,10 @@ export function ChatInterface({
 
         {isLoading && (
           <div className="flex justify-start">
-            <div className="rounded-2xl rounded-bl-sm border border-ink bg-paper px-4 py-3 text-xs text-muted">
+            <div className="rounded-[20px] rounded-bl-md border-2 border-dashed border-ink bg-white px-4 py-3 text-xs text-muted">
               <span className="inline-flex items-center gap-2">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-info" />
-                {character.name.split(" ")[0]} is weighing your reply...
+                <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--sit)]" />
+                {character.name.replace(/^Dr\.\s*/, "").split(" ")[0]} is thinking…
               </span>
             </div>
           </div>
@@ -307,11 +300,11 @@ export function ChatInterface({
 
       {offerCard && (
         <div
-          className={`mx-5 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs ${
+          className={`mx-5 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 px-4 py-2.5 text-xs shadow-[3px_3px_0_#111] ${
             offerCard.tone === "deal"
-              ? "border-ink bg-good-tint text-good-text"
+              ? "border-ink bg-good-tint text-ink"
               : offerCard.tone === "withdrawn"
-                ? "border-ink bg-bad-tint text-bad-text"
+                ? "border-ink bg-bad-tint text-ink"
                 : "border-ink bg-white text-ink"
           }`}
           title="The binding terms come from the engine, not from the character's wording"
@@ -322,8 +315,8 @@ export function ChatInterface({
       )}
 
       {retryFromTurn !== undefined && !isFinished && (
-        <div className="mx-5 mb-3 flex items-center gap-2 rounded-xl border border-ink bg-info-tint px-4 py-2.5 text-xs text-info-text">
-          <RotateCcw className="h-4 w-4 shrink-0 text-info-text" />
+        <div className="mx-5 mb-3 flex items-center gap-2 rounded-2xl border-2 border-ink bg-info-tint px-4 py-2.5 text-xs text-ink">
+          <RotateCcw className="h-4 w-4 shrink-0" />
           <span>
             Retrying turn {retryFromTurn}. Your original reply is in the box: change it and send. The replay will compare both versions.
           </span>
@@ -332,7 +325,7 @@ export function ChatInterface({
 
       {/* Error / 429 Retry Banner */}
       {errorMessage && (
-        <div className="mx-5 mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink bg-warn-tint px-4 py-2.5 text-xs text-warn-text">
+        <div className="mx-5 mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-warn-tint px-4 py-2.5 text-xs text-ink">
           <div className="flex items-center gap-2">
             {retryCountdown > 0 ? (
               <Clock className="h-4 w-4 shrink-0 text-warn-text" />
@@ -360,17 +353,17 @@ export function ChatInterface({
 
       {/* Footer: Either Finished Outcome CTA OR Message Composer */}
       {isFinished ? (
-        <div className="border-t border-ink bg-paper p-4">
+        <div className="border-t-2 border-ink bg-paper p-4">
           <div
-            className={`flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4 ${OUTCOME_BANNER_STYLE[outcome].border} ${OUTCOME_BANNER_STYLE[outcome].bg}`}
+            className={`flex flex-wrap items-center justify-between gap-4 rounded-2xl border-2 p-4 shadow-[3px_3px_0_#111] ${OUTCOME_BANNER_STYLE[outcome].border} ${OUTCOME_BANNER_STYLE[outcome].bg}`}
           >
             <div>
               <span
-                className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${OUTCOME_BANNER_STYLE[outcome].badge}`}
+                className="pop-chip bg-white text-ink"
               >
                 {OUTCOME_BANNER_STYLE[outcome].title}
               </span>
-              <p className="mt-1.5 text-sm font-medium text-ink">
+              <p className="mt-2 font-display text-lg font-bold text-ink">
                 {outcomeLabel ?? "Conversation concluded."}
               </p>
             </div>
@@ -380,12 +373,12 @@ export function ChatInterface({
               className="pop-btn pop-btn-primary px-5 py-2.5 text-sm"
             >
               <Sparkles className="h-4 w-4" />
-              Reveal Mood Replay
+              See what they felt
             </button>
           </div>
         </div>
       ) : (
-        <div className="border-t border-ink bg-paper p-4">
+        <div className="border-t-2 border-ink bg-paper p-4">
           <div className="flex items-end gap-2.5">
             {silence && (
               <SilenceRing
@@ -402,8 +395,8 @@ export function ChatInterface({
               rows={2}
               maxLength={1500}
               disabled={isLoading}
-              placeholder="Type or tap the mic to speak... (Enter to send)"
-              className="flex-1 resize-none rounded-xl border border-ink bg-white px-3.5 py-2.5 text-sm text-ink placeholder-muted-2 outline-none transition focus:border-ink disabled:opacity-60"
+              placeholder="Say something…"
+              className="flex-1 resize-none rounded-2xl border-2 border-ink bg-white px-4 py-2.5 text-[15px] text-ink placeholder-muted-2 outline-none transition focus:shadow-[3px_3px_0_var(--sit)] disabled:opacity-60"
             />
             {onVoiceStart && onTranscript && onVoiceError && (
               <VoiceInput

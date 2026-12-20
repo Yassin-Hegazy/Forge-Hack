@@ -409,18 +409,15 @@ export function PlaySessionClient({
     : undefined;
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6 lg:max-w-5xl">
+    <main data-sit={scenario.category} className="mx-auto max-w-4xl px-4 py-5 sm:px-6 lg:max-w-5xl">
       <div className="mb-4 flex items-center justify-between">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition hover:text-ink"
-        >
+        <Link href="/" className="pop-btn pop-btn-secondary px-3.5 py-1.5 text-xs">
           <ArrowLeft className="h-3.5 w-3.5" />
-          All Scenarios
+          Everyone
         </Link>
-        <span className="text-xs font-semibold tracking-wider text-muted-2">
-          ActAKT PRACTICE GYM
-        </span>
+        <Link href="/" className="font-display text-xl font-extrabold tracking-tight">
+          Act<span className="rounded-md border-2 border-ink bg-warn-tint px-1">AKT</span>
+        </Link>
       </div>
 
       {view === "chat" ? (

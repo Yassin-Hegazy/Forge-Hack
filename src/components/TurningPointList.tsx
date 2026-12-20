@@ -24,27 +24,27 @@ const KIND_STYLES: Record<
 > = {
   BREAKTHROUGH: {
     border: "border-ink",
-    badge: "bg-good-tint text-good-text",
+    badge: "bg-good-tint text-ink",
     icon: ArrowUpRight,
   },
   RECOVERY: {
     border: "border-ink",
-    badge: "bg-good-tint text-good-text",
+    badge: "bg-good-tint text-ink",
     icon: HeartHandshake,
   },
   MISSTEP: {
     border: "border-ink",
-    badge: "bg-bad-tint text-bad-text",
+    badge: "bg-bad-tint text-ink",
     icon: ArrowDownRight,
   },
   FRACTURE: {
     border: "border-ink",
-    badge: "bg-bad-tint text-bad-text",
+    badge: "bg-bad-tint text-ink",
     icon: AlertOctagon,
   },
   DECISIVE: {
     border: "border-ink",
-    badge: "bg-info-tint text-info-text",
+    badge: "bg-info-tint text-ink",
     icon: Award,
   },
 };
@@ -67,7 +67,7 @@ export function TurningPointList({
 
   if (turningPoints.length === 0) {
     return (
-      <div className="rounded-2xl border border-ink bg-white p-5 text-sm text-muted">
+      <div className="pop-card p-5 text-sm text-muted">
         No major willingness swings were detected yet. Play a few more turns to see
         turning points highlighted here.
       </div>
@@ -90,10 +90,8 @@ export function TurningPointList({
               key={tp.turnNumber}
               type="button"
               onClick={() => onSelectTurn(tp.turnNumber)}
-              className={`w-full rounded-2xl border bg-white p-4 text-left transition ${style.border} ${
-                isSelected
-                  ? "ring-2 ring-info"
-                  : "hover:bg-cream"
+              className={`w-full rounded-[20px] border-2 border-ink bg-white p-4 text-left transition ${
+                isSelected ? "shadow-[5px_5px_0_var(--sit)]" : "shadow-[3px_3px_0_#111] hover:bg-cream"
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -118,7 +116,7 @@ export function TurningPointList({
                 </span>
               </div>
 
-              <blockquote className="mt-3 rounded-xl border border-ink bg-paper px-3 py-2 text-xs italic text-ink">
+              <blockquote className="mt-3 rounded-2xl border-2 border-ink bg-paper px-3 py-2 text-xs italic text-ink">
                 &ldquo;{tp.userMessage}&rdquo;
               </blockquote>
 
@@ -163,7 +161,7 @@ export function TurningPointList({
               )}
 
               {tp.coachingTip && (
-                <div className="mt-2.5 flex items-start gap-1.5 text-xs text-info-text">
+                <div className="mt-2.5 flex items-start gap-1.5 text-xs font-medium text-ink">
                   <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>{tp.coachingTip}</span>
                 </div>

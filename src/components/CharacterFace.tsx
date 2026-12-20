@@ -24,7 +24,10 @@ function shade(hex: string, amt: number): string {
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
-/** Static drawing of a face for one expression. */
+/** Sticker outline used on every shape. */
+const INK = { stroke: "#111", strokeWidth: 2.4, strokeLinejoin: "round" as const };
+
+/** Static drawing of a face for one expression (sticker style). */
 export function FaceSvg({
   look,
   expression: e,
@@ -37,7 +40,6 @@ export function FaceSvg({
   label?: string;
 }) {
   const uid = useId().replace(/:/g, "");
-  const line = shade(look.skin, -0.28);
   const fx = e.gazeX * 1.6;
   const fy = e.gazeY * 1.1;
 
@@ -62,18 +64,18 @@ export function FaceSvg({
       <clipPath id={id}>
         <ellipse cx={cx} cy={56} rx={5.6} ry={eyeRy} />
       </clipPath>
-      <ellipse cx={cx} cy={56} rx={5.6} ry={eyeRy} fill="#F7F4F0" />
+      <ellipse cx={cx} cy={56} rx={5.6} ry={eyeRy} fill="#fff" />
       <circle
         cx={r1(cx + e.gazeX * 2.4)}
         cy={r1(56 + e.gazeY * 1.7)}
         r={2.7}
-        fill="#2A1F1A"
+        fill="#111"
         clipPath={`url(#${id})`}
       />
       <path
         d={`M${cx - 6} ${r1(56 - eyeRy * 0.2)} Q${cx} ${r1(56 - eyeRy - 1.2)} ${cx + 6} ${r1(56 - eyeRy * 0.2)}`}
-        stroke={line}
-        strokeWidth={1.3}
+        stroke="#111"
+        strokeWidth={1.8}
         fill="none"
         strokeLinecap="round"
       />
@@ -113,28 +115,28 @@ export function FaceSvg({
         <circle cx={60} cy={60} r={58} />
       </clipPath>
       <g clipPath={`url(#frame-${uid})`}>
-        <circle cx={60} cy={60} r={58} fill="#202024" />
-        <path d="M12 124 C14 100 34 91 60 91 C86 91 106 100 108 124 Z" fill={look.shirt} />
+        <circle cx={60} cy={60} r={58} style={{ fill: "var(--sit-tint, #f4efe4)" }} />
+        <path d="M12 124 C14 100 34 91 60 91 C86 91 106 100 108 124 Z" fill={look.shirt} {...INK} />
         <g transform={`rotate(${r1(e.tilt)} 60 74)`}>
-          <rect x={52} y={80} width={16} height={14} rx={4} fill={shade(look.skin, -0.08)} />
+          <rect x={52} y={80} width={16} height={14} rx={4} fill={shade(look.skin, -0.08)} {...INK} />
           {(look.hairStyle === "long" || look.hairStyle === "bob") && (
-            <path d={hairBack[look.hairStyle]} fill={look.hair} />
+            <path d={hairBack[look.hairStyle]} fill={look.hair} {...INK} />
           )}
-          {look.hairStyle === "bun" && <circle cx={60} cy={19} r={10} fill={look.hair} />}
-          <ellipse cx={31} cy={59} rx={4} ry={6} fill={look.skin} />
-          <ellipse cx={89} cy={59} rx={4} ry={6} fill={look.skin} />
-          <ellipse cx={60} cy={56} rx={29} ry={33} fill={look.skin} />
+          {look.hairStyle === "bun" && <circle cx={60} cy={19} r={10} fill={look.hair} {...INK} />}
+          <ellipse cx={31} cy={59} rx={4} ry={6} fill={look.skin} {...INK} />
+          <ellipse cx={89} cy={59} rx={4} ry={6} fill={look.skin} {...INK} />
+          <ellipse cx={60} cy={56} rx={29} ry={33} fill={look.skin} {...INK} strokeWidth={3} />
           {look.beard && (
             <path
               d="M33 60 C35 82 47 90 60 90 C73 90 85 82 87 60 C83 71 74 79 60 79 C46 79 37 71 33 60 Z"
               fill={look.hair}
-              opacity={0.85}
+              {...INK}
             />
           )}
-          <path d={hairFront[look.hairStyle]} fill={look.hair} />
+          <path d={hairFront[look.hairStyle]} fill={look.hair} {...INK} />
           {look.hairStyle === "curly" &&
             [34, 44, 54, 66, 76, 86].map((x, i) => (
-              <circle key={x} cx={x} cy={i === 0 || i === 5 ? 34 : 24 - (i === 2 || i === 3 ? 3 : 0)} r={7} fill={look.hair} />
+              <circle key={x} cx={x} cy={i === 0 || i === 5 ? 34 : 24 - (i === 2 || i === 3 ? 3 : 0)} r={7} fill={look.hair} {...INK} />
             ))}
           <g transform={`translate(${r1(fx)} ${r1(fy)})`}>
             <path d={brow(-1)} stroke={look.hair} strokeWidth={2.6} fill="none" strokeLinecap="round" />
@@ -142,17 +144,18 @@ export function FaceSvg({
             {eye(48, `el-${uid}`)}
             {eye(72, `er-${uid}`)}
             {look.glasses && (
-              <g stroke="#151515" strokeWidth={1.6} fill="none">
+              <g stroke="#111" strokeWidth={2.2} fill="none">
                 <rect x={40} y={50} width={16} height={12} rx={4} />
                 <rect x={64} y={50} width={16} height={12} rx={4} />
                 <path d="M56 55 Q60 53 64 55" />
               </g>
             )}
-            <path d="M60 60 Q57.5 67 60 69.5 Q62 70 63.5 69" stroke={line} strokeWidth={1.4} fill="none" strokeLinecap="round" />
-            <path d={mouth} stroke={look.beard ? "#5A2C26" : "#8A4A40"} strokeWidth={2.3} fill="none" strokeLinecap="round" />
+            <path d="M60 60 Q57.5 67 60 69.5 Q62 70 63.5 69" stroke="#111" strokeWidth={1.8} fill="none" strokeLinecap="round" />
+            <path d={mouth} stroke={look.beard ? "#F3D2B3" : "#111"} strokeWidth={2.8} fill="none" strokeLinecap="round" />
           </g>
         </g>
       </g>
+      <circle cx={60} cy={60} r={57} fill="none" stroke="#111" strokeWidth={3.5} />
     </svg>
   );
 }

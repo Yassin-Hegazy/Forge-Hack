@@ -87,8 +87,8 @@ function CustomTooltip({
           </div>
         )}
         <div className="mt-1 flex items-center justify-between gap-5 border-t border-ink pt-1">
-          <span className="text-info-text">Willingness</span>
-          <span className="font-mono font-semibold text-info-text">
+          <span className="text-ink">Willingness</span>
+          <span className="font-mono font-semibold text-ink">
             {d.payoff.toFixed(1)}
             {d.turnNumber > 0 && (
               <span

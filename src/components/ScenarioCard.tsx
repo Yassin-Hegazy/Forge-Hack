@@ -1,95 +1,57 @@
 import Link from "next/link";
-import { ArrowRight, Target } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import type { PublicScenario } from "@/lib/types";
+import { FaceSvg } from "./CharacterFace";
+import { NEUTRAL } from "@/lib/face/expression";
+import { lookFor } from "@/lib/face/looks";
+import { DifficultyChip, SituationChip } from "./ui";
 
-const CATEGORY_LABELS: Record<PublicScenario["category"], string> = {
-  interview: "Job Interview",
-  negotiation: "Negotiation",
-  social: "Meeting Someone New",
-  conflict: "Hard Conversation",
-  networking: "Networking",
-};
-
-const DIFFICULTY_STYLES: Record<string, string> = {
-  Easy: "border-ink bg-good-tint text-good-text",
-  Medium: "border-ink bg-warn-tint text-warn-text",
-  Hard: "border-ink bg-bad-tint text-bad-text",
-};
-
-interface ScenarioCardProps {
-  scenario: PublicScenario;
-}
-
-export function ScenarioCard({ scenario }: ScenarioCardProps) {
+/** One situation: a heading in its colour, then its characters as sticker cards. */
+export function ScenarioCard({ scenario }: { scenario: PublicScenario }) {
   return (
-    <section className="rounded-2xl border border-ink bg-white p-6 transition hover:border-ink">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="rounded-full border border-ink bg-cream px-3 py-1 text-xs font-medium tracking-wide text-ink-2">
-          {CATEGORY_LABELS[scenario.category]}
-        </span>
-        <span className="text-xs text-muted-2">
-          {scenario.characters.length}{" "}
-          {scenario.characters.length === 1 ? "character" : "characters"}
-        </span>
+    <section data-sit={scenario.category} aria-labelledby={`sit-${scenario.id}`}>
+      <div className="flex flex-wrap items-center gap-3">
+        <SituationChip category={scenario.category} />
+        <h3 id={`sit-${scenario.id}`} className="font-display text-2xl font-bold tracking-tight">
+          {scenario.title}
+        </h3>
       </div>
+      <p className="mt-1.5 text-base text-ink-2">{scenario.tagline}</p>
+      <p className="mt-1 text-sm text-muted">
+        <span className="font-semibold text-ink">Your goal: </span>
+        {scenario.userObjective}
+      </p>
 
-      <h2 className="mt-3 text-2xl font-semibold tracking-tight text-ink">
-        {scenario.title}
-      </h2>
-      <p className="mt-1 text-sm text-muted">{scenario.tagline}</p>
-
-      <div className="mt-4 flex items-start gap-2 rounded-xl border border-ink bg-paper px-3.5 py-2.5 text-xs text-ink-2">
-        <Target className="mt-0.5 h-3.5 w-3.5 shrink-0 text-info-text" />
-        <span>
-          <strong className="font-medium text-ink">Objective: </strong>
-          {scenario.userObjective}
-        </span>
-      </div>
-
-      <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        {scenario.characters.map((char) => (
-          <Link
-            key={char.id}
-            href={`/play/${scenario.id}/${char.id}`}
-            className="group flex flex-col justify-between rounded-xl border border-ink bg-paper p-4 transition hover:border-ink hover:bg-cream"
-          >
-            <div>
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-xl ring-1 ring-ink"
-                    aria-hidden="true"
-                  >
-                    {char.avatarEmoji}
-                  </span>
-                  <div>
-                    <h3 className="font-semibold text-ink group-hover:text-ink">
-                      {char.name}
-                    </h3>
-                    <p className="text-xs text-muted">{char.role}</p>
+      <div className="mt-5 grid gap-5 sm:grid-cols-2">
+        {scenario.characters.map((char) => {
+          const firstName = char.name.replace(/^Dr\.\s*/, "").split(" ")[0];
+          return (
+            <Link
+              key={char.id}
+              href={`/play/${scenario.id}/${char.id}`}
+              className="pop-card pop-lift group flex flex-col overflow-hidden"
+            >
+              <div className="flex items-center gap-4 border-b-2 border-ink bg-[var(--sit-tint)] px-5 py-4">
+                <FaceSvg look={lookFor(char.id)} expression={NEUTRAL} size={76} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="font-display text-xl font-bold">{char.name}</h4>
+                    <DifficultyChip difficulty={char.difficulty} />
                   </div>
+                  <p className="mt-0.5 text-sm text-ink-2">{char.role}</p>
                 </div>
-                <span
-                  className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium ${DIFFICULTY_STYLES[char.difficulty] ?? ""}`}
-                >
-                  {char.difficulty}
+              </div>
+              <p className="flex-1 px-5 pt-4 text-sm leading-relaxed text-ink-2">{char.publicBio}</p>
+              <div className="flex items-center justify-between px-5 pb-4 pt-4 text-sm">
+                <span className="text-muted">Up to {char.maxTurns} turns</span>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+                  Talk to {firstName}
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
                 </span>
               </div>
-
-              <p className="mt-3 text-xs leading-relaxed text-muted">
-                {char.publicBio}
-              </p>
-            </div>
-
-            <div className="mt-4 flex items-center justify-between border-t border-ink pt-3 text-xs font-medium text-info-text group-hover:text-info-text">
-              <span>Max {char.maxTurns} turns</span>
-              <span className="inline-flex items-center gap-1">
-                Enter room
-                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-              </span>
-            </div>
-          </Link>
-        ))}
+            </Link>
+          );
+        })}
       </div>
     </section>
   );

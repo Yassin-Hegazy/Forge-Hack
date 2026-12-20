@@ -43,7 +43,7 @@ export function BehaviourChips({ behaviours }: { behaviours?: ScoredBehaviour[] 
     <div className="space-y-1.5">
       {landed.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-medium uppercase tracking-wide text-muted-2">
+          <span className="text-xs font-semibold text-ink-2">
             What landed
           </span>
           {landed.map(chip)}
@@ -51,7 +51,7 @@ export function BehaviourChips({ behaviours }: { behaviours?: ScoredBehaviour[] 
       )}
       {cost.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-medium uppercase tracking-wide text-muted-2">
+          <span className="text-xs font-semibold text-ink-2">
             What cost you
           </span>
           {cost.map(chip)}
@@ -68,9 +68,9 @@ export function BehaviourChips({ behaviours }: { behaviours?: ScoredBehaviour[] 
 export function TryInstead({ text }: { text?: string }) {
   if (!text) return null;
   return (
-    <div className="rounded-lg border border-ink bg-info-tint p-2.5 text-xs">
-      <span className="font-semibold text-info-text">Try this instead: </span>
-      <span className="text-info-text">&ldquo;{text}&rdquo;</span>
+    <div className="rounded-2xl border-2 border-ink bg-warn-tint p-3 text-xs shadow-[2px_2px_0_#111]">
+      <span className="font-bold text-ink">Try this instead: </span>
+      <span className="text-ink">&ldquo;{text}&rdquo;</span>
     </div>
   );
 }
