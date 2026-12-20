@@ -1,11 +1,14 @@
 "use client";
 
+import { saidText } from "@/lib/turnText";
+import { exportSession } from "@/lib/validation/export";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ChevronDown,
   ChevronUp,
   Cpu,
+  Download,
   MessageSquare,
   RotateCcw,
   Sparkles,
@@ -188,6 +191,29 @@ export function ReplayDashboard({
             >
               <MessageSquare className="h-3.5 w-3.5" />
               View Chat
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const data = exportSession({
+                  scenarioId: scenario.id,
+                  characterId: character.id,
+                  openingMessage: character.openingMessage,
+                  outcome,
+                  turns,
+                });
+                const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `actakt-session-${character.id}-${new Date().toISOString().slice(0, 10)}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+              className="pop-btn pop-btn-secondary px-4 py-2 text-xs"
+              title="Download this session for the human validation study (no hidden limits are included)"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Download session
             </button>
             <button
               type="button"
@@ -380,11 +406,11 @@ export function ReplayDashboard({
                     })()}
                     {t.move && (
                       <span className="rounded-md border border-ink bg-paper px-2 py-0.5 font-mono text-[11px] text-ink-2">
-                        {t.move}
+                        {t.kind === "silence" ? "SILENCE" : t.move}
                       </span>
                     )}
                     <span className="truncate text-xs text-ink-2">
-                      {t.userMessage}
+                      {saidText(t)}
                     </span>
                   </div>
 
@@ -418,7 +444,7 @@ export function ReplayDashboard({
                         <p className="text-xs font-semibold text-ink-2">
                           You said
                         </p>
-                        <p className="mt-1 text-ink">{t.userMessage}</p>
+                        <p className="mt-1 text-ink">{saidText(t)}</p>
                       </div>
                       <div>
                         <p className="text-xs font-semibold text-ink-2">

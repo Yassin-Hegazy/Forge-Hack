@@ -16,6 +16,7 @@ import type {
   OutcomeStatus,
   PublicCharacterProfile,
   PublicScenario,
+  ScenarioCategory,
   TurnRecord,
 } from "@/lib/types";
 import type { Prediction } from "@/lib/debrief";
@@ -52,8 +53,15 @@ interface ChatInterfaceProps {
   retryFromTurn?: number;
   /** In-scene cues after long silences, keyed by the message count they follow. */
   cues?: Record<string, string>;
-  silence?: { startedAt: number | null; graceMs: number; mode: InputMode; stopped: boolean };
+  silence?: { startedAt: number | null; graceMs: number; mode: InputMode; stopped: boolean; category?: ScenarioCategory };
   onVoiceStart?: () => void;
+  /** Hands-free voice: auto-listen on your turn, auto-send after a short window. */
+  handsFree?: boolean;
+  onToggleHandsFree?: () => void;
+  listenSignal?: number;
+  /** Seconds until the transcript sends itself, or null. */
+  autoSendIn?: number | null;
+  onCancelAutoSend?: () => void;
   onTranscript?: (text: string, delivery: Delivery) => void;
   onVoiceError?: (message: string) => void;
   /** Coarse, felt awkwardness ("calm" / "a bit awkward" / "awkward"). */
@@ -120,6 +128,11 @@ export function ChatInterface({
   cues,
   silence,
   onVoiceStart,
+  handsFree = false,
+  onToggleHandsFree,
+  listenSignal,
+  autoSendIn = null,
+  onCancelAutoSend,
   onTranscript,
   onVoiceError,
   vibe,
@@ -381,6 +394,31 @@ export function ChatInterface({
         </div>
       ) : (
         <div className="border-t-2 border-ink bg-paper p-4">
+          {onToggleHandsFree && onVoiceStart && (
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={handsFree}
+                onClick={onToggleHandsFree}
+                className="inline-flex items-center gap-2 font-semibold text-ink-2"
+                title="Talk without touching anything: the mic opens on your turn, stops when you pause, and sends after a moment"
+              >
+                <span className={`relative h-5 w-9 rounded-full border-2 border-ink transition ${handsFree ? "bg-[var(--sit)]" : "bg-white"}`}>
+                  <span className={`absolute top-0.5 h-3 w-3 rounded-full border-2 border-ink bg-white transition-all ${handsFree ? "left-[18px]" : "left-0.5"}`} />
+                </span>
+                Hands-free voice
+              </button>
+              {autoSendIn !== null && (
+                <span className="inline-flex items-center gap-2 rounded-full border-2 border-ink bg-warn-tint px-3 py-0.5 font-semibold text-ink" role="status">
+                  Sending in {autoSendIn}s
+                  <button type="button" onClick={onCancelAutoSend} className="underline underline-offset-2">
+                    Edit
+                  </button>
+                </span>
+              )}
+            </div>
+          )}
           <div className="flex items-end gap-2.5">
             {silence && (
               <SilenceRing
@@ -388,6 +426,7 @@ export function ChatInterface({
                 graceMs={silence.graceMs}
                 mode={silence.mode}
                 stopped={silence.stopped}
+                category={silence.category}
               />
             )}
             <textarea
@@ -406,6 +445,8 @@ export function ChatInterface({
                 onStart={onVoiceStart}
                 onTranscript={onTranscript}
                 onError={onVoiceError}
+                handsFree={handsFree}
+                listenSignal={listenSignal}
               />
             )}
             <button

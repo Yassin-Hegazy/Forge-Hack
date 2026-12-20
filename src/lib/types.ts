@@ -389,6 +389,8 @@ export interface ChatMessage {
 }
 
 export interface TurnRecord {
+  /** "silence": you said nothing and the character reacted (no user message). */
+  kind?: "silence";
   turnNumber: number; // 0 = opening state before user speaks; 1..N = user turns
   userMessage?: string;
   characterReply: string;

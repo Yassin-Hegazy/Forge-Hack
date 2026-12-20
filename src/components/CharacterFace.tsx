@@ -11,8 +11,8 @@ import {
 } from "@/lib/face/expression";
 import { lookFor, type FaceLook } from "@/lib/face/looks";
 import { faceExpressiveness } from "@/data/ob/personality";
-import { SILENCE_THRESHOLDS, type InputMode } from "@/lib/engine/conversationFlow";
-import type { MoodState, OutcomeStatus, TurnRecord } from "@/lib/types";
+import { silenceThresholds, type InputMode } from "@/lib/engine/conversationFlow";
+import type { MoodState, OutcomeStatus, ScenarioCategory, TurnRecord } from "@/lib/types";
 
 /** Darken (amt < 0) or lighten (amt > 0) a hex colour. */
 function shade(hex: string, amt: number): string {
@@ -169,7 +169,7 @@ interface CharacterFaceProps {
   outcome: OutcomeStatus;
   /** The latest turn; a new one plays a short reaction. */
   lastTurn?: TurnRecord;
-  silence?: { startedAt: number | null; graceMs: number; mode: InputMode; stopped: boolean };
+  silence?: { startedAt: number | null; graceMs: number; mode: InputMode; stopped: boolean; category?: ScenarioCategory };
   /** True while your message is being read. */
   thinking?: boolean;
   size: number;
@@ -219,11 +219,14 @@ export function CharacterFace({
       setIdle("none");
       return;
     }
-    const { startedAt, graceMs, mode } = silence;
+    const { startedAt, graceMs, mode, category } = silence;
+    const t = silenceThresholds(mode, category);
     const tick = () => {
       const silent = Date.now() - startedAt - graceMs;
-      if (silent >= SILENCE_THRESHOLDS[mode].long) setIdle("phone");
-      else if (silent >= SILENCE_THRESHOLDS[mode].awkward) {
+      // Halfway from awkward to long they give up waiting and check their phone;
+      // at "long" the character actually says something (a silence event).
+      if (silent >= (t.awkward + t.long) / 2) setIdle("phone");
+      else if (silent >= t.awkward) {
         // Glance away now and then, not constantly.
         setIdle(Math.floor(Date.now() / 1400) % 3 === 0 ? "glance" : "none");
       } else setIdle("none");

@@ -69,13 +69,15 @@ export function conceptSightings(
   // First impressions in the interview (L5 s24).
   if (opts.category === "interview" && user[0]) {
     const first = user[0];
-    const hurt = (first.behaviours ?? []).some((b) => b.polarity === "negative" && b.credited);
+    const hurt = first.kind === "silence" || (first.behaviours ?? []).some((b) => b.polarity === "negative" && b.credited);
     const helped = (first.behaviours ?? []).some((b) => b.polarity === "positive" && b.credited);
     out.push({
       concept: "interview_first_impressions",
       turnNumber: first.turnNumber,
       effect: hurt ? "hurt" : helped ? "helped" : "context",
-      note: hurt
+      note: first.kind === "silence"
+        ? "You opened with a long silence, and early impressions stick."
+        : hurt
         ? "Your first answer had something that put them off, and early impressions stick."
         : helped
           ? "Your first answer landed, and early impressions stick."
@@ -121,7 +123,7 @@ export interface StyleComparison {
 /** Your session style vs the character's, for the "style fit" idea in Lecture 9, slide 7. */
 export function compareStyles(turns: TurnRecord[], characterId: string): StyleComparison | null {
   const character = CHARACTER_STYLES[characterId];
-  const user = turns.filter((t) => t.turnNumber > 0);
+  const user = turns.filter((t) => t.turnNumber > 0 && t.kind !== "silence");
   if (!character || user.length === 0) return null;
   const sum = Object.fromEntries(STYLE_DIMENSIONS.map((d) => [d, 0])) as Record<StyleDimension, number>;
   for (const t of user) {

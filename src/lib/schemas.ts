@@ -76,6 +76,15 @@ export const TurnRequestSchema = z.object({
       trailingOff: z.boolean().optional(),
     })
     .optional(),
+  /**
+   * A silence event: the user said nothing for a long time, so the character
+   * reacts on their own. The conversation must end with the character's message.
+   */
+  event: z
+    .object({ type: z.literal("silence"), silentMs: z.number().min(0).max(3_600_000), mode: z.enum(["text", "voice"]) })
+    .optional(),
+  /** True when a spoken answer was edited too much for its delivery metrics to apply. */
+  voiceEdited: z.boolean().optional(),
   /** Server-issued HMAC over state + meta + conversation so far. */
   stateToken: z.string().max(200).optional(),
 });

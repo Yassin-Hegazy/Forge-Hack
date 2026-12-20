@@ -5,6 +5,9 @@ import { Loader2, Mic, Square } from "lucide-react";
 import type { Delivery } from "@/lib/engine/conversationFlow";
 
 const MAX_SECONDS = 60;
+/** Mic level that counts as speech, and how long a quiet gap ends the turn (hands-free). */
+const SPEECH_LEVEL = 0.03;
+const END_OF_TURN_MS = 1500;
 
 function pickMimeType(): string | undefined {
   if (typeof MediaRecorder === "undefined") return undefined;
@@ -29,17 +32,25 @@ function detectTrailingOff(levels: number[]): boolean {
 /**
  * Tap to talk, tap to stop. The recording is transcribed by Whisper on the
  * server; the text lands in the message box so you can fix mistakes.
+ *
+ * Hands-free mode: listening starts by itself when it's your turn (listenSignal),
+ * your turn "starts" when you actually begin speaking, and recording stops after
+ * ~1.5s of quiet, like a pause at the end of a sentence.
  */
 export function VoiceInput({
   disabled,
   onStart,
   onTranscript,
   onError,
+  handsFree = false,
+  listenSignal = 0,
 }: {
   disabled?: boolean;
   onStart: () => void;
   onTranscript: (text: string, delivery: Delivery) => void;
   onError: (message: string) => void;
+  handsFree?: boolean;
+  listenSignal?: number;
 }) {
   const [status, setStatus] = useState<"idle" | "recording" | "transcribing">("idle");
   const [seconds, setSeconds] = useState(0);
@@ -48,8 +59,28 @@ export function VoiceInput({
   const levels = useRef<number[]>([]);
   const cleanup = useRef<() => void>(() => {});
   const tick = useRef<number | null>(null);
+  const heard = useRef(false);
+  const discard = useRef(false);
 
   useEffect(() => () => cleanup.current(), []);
+
+  // Hands-free: start listening whenever it becomes your turn.
+  useEffect(() => {
+    if (handsFree && listenSignal > 0 && !disabled && status === "idle") void start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listenSignal, handsFree]);
+
+  // If the turn is taken away (e.g. they spoke first after your silence) before
+  // you said anything, quietly drop the recording.
+  useEffect(() => {
+    if (disabled && status === "recording" && !heard.current) cancel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [disabled]);
+
+  function cancel() {
+    discard.current = true;
+    stop();
+  }
 
   async function start() {
     if (status !== "idle" || disabled) return;
@@ -64,9 +95,12 @@ export function VoiceInput({
       onError("Microphone access was blocked. Allow it in your browser, or type instead.");
       return;
     }
-    onStart();
+    heard.current = false;
+    discard.current = false;
+    // Hands-free: your turn starts when you start speaking, not when the mic opens.
+    if (!handsFree) onStart();
 
-    // Mic level sampling for the trailing-off check.
+    // Mic level sampling: trailing-off check, and end-of-turn detection.
     const ctx = new AudioContext();
     const source = ctx.createMediaStreamSource(stream);
     const analyser = ctx.createAnalyser();
@@ -74,11 +108,22 @@ export function VoiceInput({
     source.connect(analyser);
     const buf = new Float32Array(analyser.fftSize);
     levels.current = [];
+    let lastVoiceAt = 0;
     const sampler = window.setInterval(() => {
       analyser.getFloatTimeDomainData(buf);
       let sum = 0;
       for (const v of buf) sum += v * v;
-      levels.current.push(Math.sqrt(sum / buf.length));
+      const level = Math.sqrt(sum / buf.length);
+      levels.current.push(level);
+      if (level > SPEECH_LEVEL) {
+        if (!heard.current) {
+          heard.current = true;
+          if (handsFree) onStart();
+        }
+        lastVoiceAt = Date.now();
+      } else if (handsFree && heard.current && Date.now() - lastVoiceAt > END_OF_TURN_MS) {
+        stop();
+      }
     }, 100);
 
     const mimeType = pickMimeType();
@@ -115,6 +160,10 @@ export function VoiceInput({
   async function upload(mimeType: string) {
     const trailingOff = detectTrailingOff(levels.current);
     cleanup.current();
+    if (discard.current || (handsFree && !heard.current)) {
+      setStatus("idle");
+      return;
+    }
     setStatus("transcribing");
     try {
       const blob = new Blob(chunks.current, { type: mimeType.split(";")[0] });
@@ -126,7 +175,9 @@ export function VoiceInput({
         onError(data.error ?? "Couldn't transcribe that. Try again or type instead.");
         return;
       }
-      onTranscript(data.text as string, { ...(data.delivery as Delivery), trailingOff });
+      const delivery = data.delivery as Delivery;
+      // Hands-free: the wait before speaking is already measured from speech onset.
+      onTranscript(data.text as string, { ...delivery, trailingOff, ...(handsFree ? { leadingSilenceMs: 0 } : {}) });
     } catch {
       onError("Network error while transcribing. Try again or type instead.");
     } finally {
@@ -147,7 +198,7 @@ export function VoiceInput({
       {status === "recording" ? (
         <>
           <Square className="h-4 w-4" />
-          <span className="font-mono text-xs">{seconds}s</span>
+          <span className="font-mono text-xs">{handsFree && !heard.current ? "Listening" : `${seconds}s`}</span>
         </>
       ) : status === "transcribing" ? (
         <Loader2 className="h-4 w-4 animate-spin" />

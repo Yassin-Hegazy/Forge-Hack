@@ -18,8 +18,10 @@ export function buildCharacterMessages(params: {
   character: CharacterProfile;
   messages: ChatMessage[];
   engineResult: EngineStepResult;
+  /** Set when the user said nothing: the character reacts to the silence. */
+  silenceSeconds?: number;
 }): Array<{ role: "system" | "user" | "assistant"; content: string }> {
-  const { character, messages, engineResult } = params;
+  const { character, messages, engineResult, silenceSeconds } = params;
   const brief = character.hiddenBrief;
 
   // The character never sees the real limits: an LLM told "never reveal $105k"
@@ -65,9 +67,20 @@ export function buildCharacterMessages(params: {
 
   // The scene state goes LAST, right before generation: instructions at the top
   // of a long context are the first to drift (Li et al. 2024).
+  const silenceNote =
+    silenceSeconds !== undefined
+      ? [
+          {
+            role: "system" as const,
+            content: `[SILENCE] The other person has said nothing for ${silenceSeconds} seconds since your last message. React to that silence the way you really would, in one short line: check in, move on, or wrap up, as your move says. Don't repeat or rephrase your last message.`,
+          },
+        ]
+      : [];
+
   return [
     { role: "system", content: systemPrompt },
     ...recentHistory,
+    ...silenceNote,
     { role: "system", content: engineResult.directive },
   ];
 }
@@ -140,6 +153,20 @@ export function readsOutLabel(reply: string, label: string): boolean {
  * Deterministic offline Character responder for LLM_PROVIDER=mock.
  * Expresses the engine's exact tactical counter-move and outcome in character.
  */
+/** Offline reaction to a long silence. Closing moves reuse the normal endings. */
+export function mockSilenceReply(character: CharacterProfile, engineResult: EngineStepResult): string {
+  const a = engineResult.characterAction;
+  if (a === "CLOSE_STRONG_WIN" || a === "CLOSE_WIN" || a === "CLOSE_PARTIAL" || a === "WALK_AWAY") {
+    return mockCharacterReply(character, engineResult);
+  }
+  if (character.gameTheory.leadsConversation) {
+    return a === "WARN_CLOCK"
+      ? "I'm going to have to keep things moving. Anything you want to add before I do?"
+      : "No rush, but I do need something to go on. Want to take another shot at that?";
+  }
+  return a === "LEAN_IN" ? "Hello? You still with me?" : "Okay… I'll take that as a no, then.";
+}
+
 export function mockCharacterReply(
   character: CharacterProfile,
   engineResult: EngineStepResult
@@ -177,6 +204,7 @@ export async function generateCharacterReply(params: {
   character: CharacterProfile;
   messages: ChatMessage[];
   engineResult: EngineStepResult;
+  silenceSeconds?: number;
 }): Promise<{ reply: string; provider: LLMProviderName }> {
   const providerMode = getConfiguredProviderName();
 
@@ -185,7 +213,11 @@ export async function generateCharacterReply(params: {
 
   if (providerMode === "mock") {
     return {
-      reply: finalize(mockCharacterReply(params.character, params.engineResult)),
+      reply: finalize(
+        params.silenceSeconds !== undefined
+          ? mockSilenceReply(params.character, params.engineResult)
+          : mockCharacterReply(params.character, params.engineResult)
+      ),
       provider: "mock",
     };
   }

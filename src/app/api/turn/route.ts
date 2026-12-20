@@ -7,8 +7,8 @@ import { ProviderConfigError, ProviderUnavailableError, RateLimitError } from "@
 import { checkRateLimit, clientKey } from "@/lib/rateLimit";
 import { evaluateUserTurn } from "@/lib/llm/judge";
 import { obAdjustments } from "@/lib/ob/adjust";
-import { BEHAVIOURS, type BehaviourId, type Checklist, type TurnRecord } from "@/lib/types";
-import { assessTurnFlow } from "@/lib/engine/conversationFlow";
+import { BEHAVIOURS, type BehaviourId, type Checklist, type JudgeEvaluation, type TurnRecord } from "@/lib/types";
+import { assessTurnFlow, silenceCost } from "@/lib/engine/conversationFlow";
 import { TurnRequestSchema } from "@/lib/schemas";
 import { signState, verifyState } from "@/lib/stateToken";
 
@@ -48,13 +48,17 @@ export async function POST(request: Request) {
     );
   }
 
-  const { scenarioId, characterId, messages, currentState, engineMeta, stateToken, timing, delivery } =
+  const { scenarioId, characterId, messages, currentState, engineMeta, stateToken, timing, delivery, event, voiceEdited } =
     parsed.data;
 
   const lastMessage = messages[messages.length - 1];
-  if (lastMessage.role !== "user") {
+  // A silence event follows the character's message; a normal turn ends with yours.
+  if (event ? lastMessage.role !== "assistant" : lastMessage.role !== "user") {
     return NextResponse.json(
-      { error: "Latest message must be from the user.", code: "BAD_REQUEST" },
+      {
+        error: event ? "A silence event must follow the character's message." : "Latest message must be from the user.",
+        code: "BAD_REQUEST",
+      },
       { status: 400 }
     );
   }
@@ -77,7 +81,7 @@ export async function POST(request: Request) {
       characterId,
       state: currentState,
       meta: engineMeta,
-      history: messages.slice(0, -1),
+      history: event ? messages : messages.slice(0, -1),
     })
   ) {
     return NextResponse.json(
@@ -90,7 +94,114 @@ export async function POST(request: Request) {
     );
   }
 
+  // At most two silence events in a row (the opening counts as the first
+  // character message), so an idle tab can't loop forever.
+  if (event) {
+    let trailing = 0;
+    for (let i = messages.length - 1; i >= 0 && messages[i].role === "assistant"; i--) trailing++;
+    if (trailing >= 3) {
+      return NextResponse.json(
+        { error: "They're waiting for you to say something.", code: "SILENCE_CAP" },
+        { status: 409 }
+      );
+    }
+  }
+
+  /**
+   * The user said nothing for a long time, so the character reacts on their
+   * own. No judge call: the silence itself is the event. It costs mood (per
+   * the situation's silence profile), uses up a turn, and the character answers
+   * the silence in character.
+   */
+  async function silenceTurn() {
+    const ev = event!;
+    const secs = Math.round(ev.silentMs / 1000);
+    const cost = silenceCost("long", scenario.category);
+    const evaluation: JudgeEvaluation = {
+      reason: `You said nothing for ${secs}s, so ${character.name.split(" ")[0]} reacted on their own.`,
+      tip: "Even a short holding line ('Good question, give me a second') beats silence.",
+      move: "ANSWER",
+      deltas: cost,
+      fallbackUsed: false,
+      behaviours: [],
+      trustBasis: "competence",
+      severeBreach: false,
+      awkwardness: Math.min(100, Math.round(0.5 * (engineMeta.awkwardness ?? 0) + 35)),
+    };
+    const engineResult = character.negotiation
+      ? stepWithNegotiation(currentState, engineMeta, evaluation, character.gameTheory, character.outcomeLabels, character.negotiation)
+      : stepEngine(currentState, engineMeta, evaluation, character.gameTheory, character.outcomeLabels);
+    const { reply: characterReply, provider } = await generateCharacterReply({
+      character,
+      messages,
+      engineResult,
+      silenceSeconds: secs,
+    });
+    const outcomeLabel = engineResult.outcomeLabel ?? labelFor(engineResult.outcome);
+    const turnRecord: TurnRecord = {
+      kind: "silence",
+      turnNumber: engineResult.nextMeta.turnNumber,
+      userMessage: "",
+      characterReply,
+      stateAfter: engineResult.newState,
+      payoffAfter: engineResult.payoffAfter,
+      payoffDelta: engineResult.payoffDelta,
+      surplusAfter: engineResult.surplus,
+      effectiveDeltas: engineResult.effectiveDeltas,
+      move: evaluation.move,
+      judgeReason: evaluation.reason,
+      coachingTip: evaluation.tip,
+      stance: engineResult.stance,
+      characterAction: engineResult.characterAction,
+      outcome: engineResult.outcome,
+      ruleTrace: [
+        `Silence event (${secs}s with no reply): ${cost.patience} patience, ${cost.interest} interest; they reacted on their own`,
+        ...engineResult.ruleTrace,
+      ],
+      backfired: engineResult.backfired,
+      repairedTrust: engineResult.repairedTrust,
+      triggeredFracture: engineResult.triggeredFracture,
+      judgeFallbackUsed: false,
+      behaviours: [],
+      fractureType: engineResult.fractureType,
+      negotiation: engineResult.negotiation,
+      timing: { thinkMs: ev.silentMs, mode: ev.mode, silenceLevel: "long", silentMs: ev.silentMs },
+      awkwardness: evaluation.awkwardness,
+    };
+    const nextStateToken = signState({
+      scenarioId,
+      characterId,
+      state: engineResult.newState,
+      meta: engineResult.nextMeta,
+      history: [...messages, { role: "assistant", content: characterReply }],
+    });
+    return NextResponse.json({
+      stateToken: nextStateToken,
+      provider,
+      characterReply,
+      turnRecord,
+      nextState: engineResult.newState,
+      nextMeta: engineResult.nextMeta,
+      outcome: engineResult.outcome,
+      outcomeLabel,
+    });
+  }
+
+  function labelFor(outcome: string): string | undefined {
+    return outcome === "STRONG_WIN"
+      ? character.outcomeLabels.strongWin
+      : outcome === "WIN"
+        ? character.outcomeLabels.win
+        : outcome === "PARTIAL"
+          ? character.outcomeLabels.partial
+          : outcome === "LOSS"
+            ? character.outcomeLabels.loss
+            : undefined;
+  }
+
   try {
+    if (event) return await silenceTurn();
+
     // 1. JUDGE LLM CALL — scores the user's latest reply against the hidden brief
     const { evaluation, provider: judgeProvider } = await evaluateUserTurn({
       character,
@@ -115,6 +226,8 @@ export async function POST(request: Request) {
       userText: lastMessage.content,
       credited,
       prevAwkwardness: engineMeta.awkwardness ?? 0,
+      category: scenario.category,
+      voiceEdited,
     });
     evaluation.deltas = {
       trust: evaluation.deltas.trust + flow.extraDeltas.trust,

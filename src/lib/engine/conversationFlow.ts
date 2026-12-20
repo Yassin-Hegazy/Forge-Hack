@@ -1,4 +1,4 @@
-import type { Checklist, MoodDeltas } from "../types";
+import type { Checklist, MoodDeltas, ScenarioCategory } from "../types";
 
 /**
  * CONVERSATION FLOW: silence, delivery and awkwardness.
@@ -41,6 +41,45 @@ export const SILENCE_THRESHOLDS: Record<InputMode, { awkward: number; long: numb
   text: { awkward: 10000, long: 30000 },
 };
 
+/**
+ * How silence lands differs by situation. The base thresholds come from
+ * casual conversation (Koudenburg et al. 2011); these multipliers are DESIGN
+ * CHOICES, not measurements:
+ *  - networking: a recruiter with a queue behind you moves on fastest;
+ *  - interview: a moment to think before a hard question is normal;
+ *  - negotiation / hard conversation: a pause after an offer or hard news can
+ *    be deliberate, so it comes later and costs less.
+ */
+export interface SilenceProfile {
+  /** Multiplies both thresholds (lower = silence gets awkward sooner). */
+  scale: number;
+  /** Multiplies the mood cost of a silence. */
+  cost: number;
+}
+
+export const SILENCE_PROFILES: Record<ScenarioCategory, SilenceProfile> = {
+  networking: { scale: 0.6, cost: 1.5 },
+  social: { scale: 1, cost: 1 },
+  interview: { scale: 1.2, cost: 1 },
+  negotiation: { scale: 1.5, cost: 0.5 },
+  conflict: { scale: 1.5, cost: 0.5 },
+};
+
+export function silenceThresholds(mode: InputMode, category?: ScenarioCategory): { awkward: number; long: number } {
+  const base = SILENCE_THRESHOLDS[mode];
+  const k = category ? SILENCE_PROFILES[category].scale : 1;
+  return { awkward: Math.round(base.awkward * k), long: Math.round(base.long * k) };
+}
+
+/** Mood cost of a silence at this level in this situation (rounded, never below 1 per axis). */
+export function silenceCost(level: SilenceLevel, category?: ScenarioCategory): MoodDeltas {
+  const k = category ? SILENCE_PROFILES[category].cost : 1;
+  const c = (n: number) => -Math.max(1, Math.round(n * k));
+  if (level === "long") return { trust: 0, patience: c(5), interest: c(3) };
+  if (level === "awkward") return { trust: 0, patience: c(2), interest: c(1) };
+  return { trust: 0, patience: 0, interest: 0 };
+}
+
 /** Time to read the character's message (~250 wpm + a moment to take it in). */
 export function readingGraceMs(text: string): number {
   const words = text.trim().split(/\s+/).filter(Boolean).length;
@@ -49,10 +88,11 @@ export function readingGraceMs(text: string): number {
 
 export function measureSilence(
   timing: TurnTiming,
-  lastCharacterMessage: string
+  lastCharacterMessage: string,
+  category?: ScenarioCategory
 ): { level: SilenceLevel; silentMs: number } {
   const silentMs = Math.max(0, Math.round(timing.thinkMs - readingGraceMs(lastCharacterMessage)));
-  const t = SILENCE_THRESHOLDS[timing.mode];
+  const t = silenceThresholds(timing.mode, category);
   const level: SilenceLevel = silentMs >= t.long ? "long" : silentMs >= t.awkward ? "awkward" : "none";
   return { level, silentMs };
 }
@@ -81,8 +121,11 @@ export function assessTurnFlow(params: {
   userText: string;
   credited: Checklist;
   prevAwkwardness: number;
+  category?: ScenarioCategory;
+  /** The spoken answer was edited before sending, so delivery wasn't measured. */
+  voiceEdited?: boolean;
 }): FlowResult {
-  const { timing, delivery, lastCharacterMessage, userText, credited, prevAwkwardness } = params;
+  const { timing, delivery, lastCharacterMessage, userText, credited, prevAwkwardness, category } = params;
   const extra: MoodDeltas = { trust: 0, patience: 0, interest: 0 };
   const trace: string[] = [];
   const deliveryNotes: string[] = [];
@@ -91,20 +134,26 @@ export function assessTurnFlow(params: {
   // ---- Silence before replying --------------------------------------------
   let silence: FlowResult["silence"];
   if (timing) {
-    silence = measureSilence(timing, lastCharacterMessage);
+    silence = measureSilence(timing, lastCharacterMessage, category);
     const secs = (silence.silentMs / 1000).toFixed(1);
-    const t = SILENCE_THRESHOLDS[timing.mode];
+    const t = silenceThresholds(timing.mode, category);
+    const cost = silenceCost(silence.level, category);
+    const where = category && SILENCE_PROFILES[category].scale !== 1 ? ` in a ${category} conversation` : "";
     if (silence.level === "long") {
-      extra.patience -= 5;
-      extra.interest -= 3;
+      extra.patience += cost.patience;
+      extra.interest += cost.interest;
       turn += 35;
-      trace.push(`Long silence before you replied (${secs}s after reading): -5 patience, -3 interest`);
+      trace.push(`Long silence before you replied (${secs}s after reading${where}): ${cost.patience} patience, ${cost.interest} interest`);
     } else if (silence.level === "awkward") {
-      extra.patience -= 2;
-      extra.interest -= 1;
+      extra.patience += cost.patience;
+      extra.interest += cost.interest;
       turn += 15;
-      trace.push(`Awkward silence (${secs}s after reading; awkward after ${t.awkward / 1000}s when ${timing.mode === "voice" ? "speaking" : "typing"}): -2 patience, -1 interest`);
+      trace.push(`Awkward silence (${secs}s after reading; awkward after ${(t.awkward / 1000).toFixed(1)}s when ${timing.mode === "voice" ? "speaking" : "typing"}${where}): ${cost.patience} patience, ${cost.interest} interest`);
     }
+  }
+
+  if (params.voiceEdited) {
+    deliveryNotes.push("You edited your spoken answer before sending, so pace, pauses and fillers weren't scored this turn.");
   }
 
   // ---- Delivery (voice) -----------------------------------------------------
@@ -153,6 +202,30 @@ export function assessTurnFlow(params: {
 // ---- Filler detection, shared by the transcriber -----------------------------
 
 const FILLER_RE = /\b(u+m+|u+h+|e+r+m+|hmm+|you know|i mean)\b|\blike,/gi;
+
+/**
+ * How much of a spoken answer was changed before sending, 0..1 (word-level
+ * edit distance over the longer text). Above EDIT_LIMIT the delivery metrics
+ * no longer describe what was sent, so they are dropped.
+ */
+export const EDIT_LIMIT = 0.1;
+export function transcriptChangeRatio(spoken: string, sent: string): number {
+  const w = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\s']/gu, " ").split(/\s+/).filter(Boolean);
+  const a = w(spoken);
+  const b = w(sent);
+  if (a.length === 0 && b.length === 0) return 0;
+  const prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let diag = prev[0];
+    prev[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = prev[j];
+      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
+      diag = tmp;
+    }
+  }
+  return prev[b.length] / Math.max(a.length, b.length);
+}
 
 export function countFillers(text: string): number {
   return (text.match(FILLER_RE) ?? []).length;

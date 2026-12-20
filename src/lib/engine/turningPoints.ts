@@ -1,3 +1,4 @@
+import { saidText } from "../turnText";
 import type {
   GameTheoryConfig,
   MoodAxis,
@@ -23,7 +24,7 @@ function toTurningPoint(
     turnNumber: turn.turnNumber,
     kind,
     badge,
-    userMessage: turn.userMessage ?? "",
+    userMessage: saidText(turn),
     characterReply: turn.characterReply,
     move: turn.move,
     payoffDelta: turn.payoffDelta,

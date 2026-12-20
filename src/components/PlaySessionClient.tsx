@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import type {
@@ -22,7 +22,9 @@ import {
   type Snapshot,
 } from "@/lib/debrief";
 import {
-  SILENCE_THRESHOLDS,
+  silenceThresholds,
+  transcriptChangeRatio,
+  EDIT_LIMIT,
   awkwardLevel,
   readingGraceMs,
   type Delivery,
@@ -59,12 +61,8 @@ interface StoredSession {
   cues?: Record<string, string>;
 }
 
-const SILENCE_CUES = [
-  "glances at their phone.",
-  "looks around the room.",
-  "goes back to what they were doing.",
-  "shifts in their seat and waits.",
-];
+/** Hands-free: how long the transcript waits before sending (tap Edit to stop it). */
+const AUTO_SEND_MS = 2500;
 
 function buildFreshSession(
   character: PublicCharacterProfile,
@@ -119,6 +117,17 @@ export function PlaySessionClient({
   const [firstInputAt, setFirstInputAt] = useState<number | null>(null);
   const [inputMode, setInputMode] = useState<InputMode>("text");
   const [pendingDelivery, setPendingDelivery] = useState<Delivery | null>(null);
+  // What the box held right after the last transcription, to detect edits.
+  const [spokenText, setSpokenText] = useState<string | null>(null);
+  // The clock pauses while you're on the replay or in another tab.
+  const [tabHidden, setTabHidden] = useState(false);
+  // When the clock was paused, and which clock it was (a reset clock isn't resumed).
+  const pausedRef = useRef<{ at: number; clock: number | null } | null>(null);
+  // Hands-free voice: auto-listen on your turn, auto-send after a short window.
+  const [handsFree, setHandsFree] = useState(false);
+  const [listenSignal, setListenSignal] = useState(0);
+  const [autoSendAt, setAutoSendAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   // Restore session from sessionStorage on mount so refreshes don't wipe progress
   useEffect(() => {
@@ -177,24 +186,79 @@ export function PlaySessionClient({
     if (clockStartedAt === null) setClockStartedAt(Date.now());
   }, [hydrated, isLoading, session.outcome, showPrediction, clockStartedAt, session.messages.length]);
 
-  // A long silence gets a small in-scene cue (no LLM call, never sent to the server).
+  // Pause the clock off the chat (replay, another tab) and resume where it was:
+  // shifting the start time forward keeps every silence measure honest.
   useEffect(() => {
-    if (clockStartedAt === null || firstInputAt !== null || session.outcome !== "ONGOING") return;
-    const key = String(session.messages.length);
-    if (session.cues?.[key]) return;
+    const onVis = () => setTabHidden(document.hidden);
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+  const paused = view !== "chat" || tabHidden;
+  useEffect(() => {
+    if (paused) {
+      if (pausedRef.current === null) pausedRef.current = { at: Date.now(), clock: clockStartedAt };
+      return;
+    }
+    const p = pausedRef.current;
+    if (p !== null) {
+      pausedRef.current = null;
+      const away = Date.now() - p.at;
+      // Only resume the clock that was paused; a clock restarted meanwhile
+      // (retry, reset, a new message) is already correct.
+      setClockStartedAt((c) => (c !== null && c === p.clock ? c + away : c));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paused]);
+
+  // How many times in a row they've already reacted to your silence.
+  let trailingCharacterMessages = 0;
+  for (let i = session.messages.length - 1; i >= 0 && session.messages[i].role === "assistant"; i--) {
+    trailingCharacterMessages++;
+  }
+  const silenceEventsLeft = trailingCharacterMessages < 3;
+
+  // A long silence is a real event: the character reacts on their own, through
+  // the engine (it costs mood and a turn). At most two in a row.
+  useEffect(() => {
+    if (clockStartedAt === null || firstInputAt !== null || isLoading || paused) return;
+    if (session.outcome !== "ONGOING" || !silenceEventsLeft || showPrediction) return;
+    const long = silenceThresholds(inputMode, scenario.category).long;
     const id = window.setInterval(() => {
       const silent = Date.now() - clockStartedAt - graceMs;
-      if (silent >= SILENCE_THRESHOLDS[inputMode].long) {
-        const firstName = character.name.split(" ")[0];
-        const cue = `${firstName} ${SILENCE_CUES[session.messages.length % SILENCE_CUES.length]}`;
-        setSession((prev) => ({ ...prev, cues: { ...(prev.cues ?? {}), [key]: cue } }));
+      if (silent >= long) {
         window.clearInterval(id);
+        void sendSilenceEvent(Math.max(0, Math.round(Date.now() - clockStartedAt)));
       }
-    }, 500);
+    }, 400);
     return () => window.clearInterval(id);
-  }, [clockStartedAt, firstInputAt, graceMs, inputMode, session.messages.length, session.outcome, session.cues, character.name]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clockStartedAt, firstInputAt, isLoading, paused, graceMs, inputMode, session.outcome, silenceEventsLeft, showPrediction, scenario.category]);
+
+  // Hands-free: listen again whenever it becomes your turn.
+  const lastRole = session.messages[session.messages.length - 1]?.role;
+  useEffect(() => {
+    if (!handsFree || !hydrated || isLoading || paused || showPrediction) return;
+    if (session.outcome !== "ONGOING" || lastRole !== "assistant") return;
+    setListenSignal((n) => n + 1);
+  }, [handsFree, hydrated, isLoading, paused, showPrediction, session.outcome, lastRole, session.messages.length]);
+
+  // Hands-free: send the transcript after a short window you can cancel.
+  useEffect(() => {
+    if (autoSendAt === null) return;
+    const id = window.setInterval(() => setNow(Date.now()), 200);
+    const due = window.setTimeout(() => {
+      setAutoSendAt(null);
+      void handleSend();
+    }, Math.max(0, autoSendAt - Date.now()));
+    return () => {
+      window.clearInterval(id);
+      window.clearTimeout(due);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSendAt, draft]);
 
   function handleDraftChange(value: string) {
+    if (autoSendAt !== null) setAutoSendAt(null);
     if (firstInputAt === null && value.trim().length > 0) {
       setFirstInputAt(Date.now());
       setInputMode("text");
@@ -208,9 +272,12 @@ export function PlaySessionClient({
   }
 
   function handleTranscript(text: string, delivery: Delivery) {
-    setDraft((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
+    const next = draft.trim() ? `${draft.trim()} ${text}` : text;
+    setDraft(next);
+    setSpokenText(next);
     setPendingDelivery(delivery);
     setErrorMessage(null);
+    if (handsFree && next.trim()) setAutoSendAt(Date.now() + AUTO_SEND_MS);
   }
 
   async function handleSend() {
@@ -221,6 +288,13 @@ export function PlaySessionClient({
 
     setErrorMessage(null);
     setIsLoading(true);
+
+    // Speech metrics only describe what was said: if the transcript was
+    // edited more than a little, drop them for this turn.
+    const voiceEdited =
+      inputMode === "voice" && !!pendingDelivery && spokenText !== null &&
+      transcriptChangeRatio(spokenText, trimmed) > EDIT_LIMIT;
+    const sendDelivery = inputMode === "voice" && pendingDelivery && !voiceEdited ? pendingDelivery : null;
 
     const nextMessages: ChatMessage[] = [
       ...session.messages,
@@ -241,14 +315,16 @@ export function PlaySessionClient({
           ...(clockStartedAt !== null && firstInputAt !== null
             ? {
                 timing: {
-                  thinkMs:
-                    firstInputAt - clockStartedAt +
-                    (inputMode === "voice" ? pendingDelivery?.leadingSilenceMs ?? 0 : 0),
+                  thinkMs: Math.max(
+                    0,
+                    firstInputAt - clockStartedAt + (inputMode === "voice" ? pendingDelivery?.leadingSilenceMs ?? 0 : 0)
+                  ),
                   mode: inputMode,
                 },
               }
             : {}),
-          ...(inputMode === "voice" && pendingDelivery ? { delivery: pendingDelivery } : {}),
+          ...(sendDelivery ? { delivery: sendDelivery } : {}),
+          ...(voiceEdited ? { voiceEdited: true } : {}),
         }),
       });
 
@@ -279,6 +355,7 @@ export function PlaySessionClient({
       setClockStartedAt(null);
       setFirstInputAt(null);
       setPendingDelivery(null);
+      setSpokenText(null);
       setSession((prev) => ({
         ...prev,
         messages: [
@@ -310,6 +387,64 @@ export function PlaySessionClient({
       setErrorMessage(
         "Network error reaching /api/turn. Your draft is preserved — try again."
       );
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  /** You stayed silent too long: the character reacts on their own (a real engine turn). */
+  async function sendSilenceEvent(silentMs: number) {
+    if (isLoading || session.outcome !== "ONGOING") return;
+    setIsLoading(true);
+    setErrorMessage(null);
+    try {
+      const res = await fetch("/api/turn", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scenarioId: scenario.id,
+          characterId: character.id,
+          messages: session.messages,
+          currentState: session.currentState,
+          engineMeta: session.engineMeta,
+          stateToken: session.stateToken ?? "",
+          event: { type: "silence", silentMs, mode: inputMode },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        // A failed silence event isn't worth an error banner: just stop the clock.
+        setFirstInputAt(Date.now());
+        return;
+      }
+      const secs = Math.round(silentMs / 1000);
+      setClockStartedAt(null);
+      setFirstInputAt(null);
+      setSession((prev) => ({
+        ...prev,
+        messages: [...prev.messages, { role: "assistant", content: data.characterReply }],
+        turns: [...prev.turns, data.turnRecord as TurnRecord],
+        currentState: data.nextState as MoodState,
+        engineMeta: data.nextMeta as EngineMeta,
+        outcome: data.outcome as OutcomeStatus,
+        outcomeLabel: data.outcomeLabel as string | undefined,
+        stateToken: data.stateToken as string,
+        cues: { ...(prev.cues ?? {}), [String(prev.messages.length)]: `You said nothing for ${secs}s.` },
+        snapshots: prev.snapshots
+          ? [
+              ...prev.snapshots,
+              {
+                currentState: data.nextState as MoodState,
+                engineMeta: data.nextMeta as EngineMeta,
+                messagesLength: prev.messages.length + 1,
+                stateToken: data.stateToken as string,
+              },
+            ]
+          : undefined,
+        predictionSkipped: prev.prediction ? prev.predictionSkipped : true,
+      }));
+    } catch {
+      setFirstInputAt(Date.now());
     } finally {
       setIsLoading(false);
     }
@@ -441,8 +576,16 @@ export function PlaySessionClient({
           providerBadge={providerBadge}
           showPrediction={showPrediction}
           cues={session.cues}
-          silence={{ startedAt: clockStartedAt, graceMs, mode: inputMode, stopped: firstInputAt !== null || isLoading }}
+          silence={{ startedAt: clockStartedAt, graceMs, mode: inputMode, stopped: firstInputAt !== null || isLoading || paused || !silenceEventsLeft, category: scenario.category }}
           onVoiceStart={handleVoiceStart}
+          handsFree={handsFree}
+          onToggleHandsFree={() => {
+            setHandsFree((h) => !h);
+            setAutoSendAt(null);
+          }}
+          listenSignal={listenSignal}
+          autoSendIn={autoSendAt !== null ? Math.max(0, Math.ceil((autoSendAt - now) / 1000)) : null}
+          onCancelAutoSend={() => setAutoSendAt(null)}
           onTranscript={handleTranscript}
           onVoiceError={(m) => setErrorMessage(m)}
           vibe={

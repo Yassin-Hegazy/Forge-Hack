@@ -15,7 +15,10 @@ import { extractFigures, redactFigures, scrubDisallowedFigures } from "../src/li
 import { POST } from "../src/app/api/turn/route";
 import { POST as transcribePOST } from "../src/app/api/transcribe/route";
 import { buildCharacterDirective, shouldAskBack } from "../src/lib/engine/gameTheory";
-import { assessTurnFlow, awkwardLevel, countFillers, measureSilence, readingGraceMs } from "../src/lib/engine/conversationFlow";
+import { assessTurnFlow, awkwardLevel, countFillers, measureSilence, readingGraceMs, silenceCost, silenceThresholds, transcriptChangeRatio, EDIT_LIMIT } from "../src/lib/engine/conversationFlow";
+import { exportSession } from "../src/lib/validation/export";
+import { cohensKappa, parseCsv } from "./validation/agreement";
+import { saidText } from "../src/lib/turnText";
 import { deliveryFromTranscript } from "../src/lib/llm/stt";
 import { signState } from "../src/lib/stateToken";
 import { checkRateLimit, resetRateLimit } from "../src/lib/rateLimit";
@@ -518,6 +521,43 @@ async function main() {
   assert.equal(vagueToNadia.extraDeltas.patience, -1, "Low preciseness vs high-preciseness Nadia is a clash");
   console.log("✓ OB layer: lecture-sourced concepts, behaviours, weights, lens");
 
+  // 11e. External review fixes: silence profiles, silence events, edited voice, face, export
+  assert.ok(silenceThresholds("voice", "networking").long < silenceThresholds("voice", "social").long, "Rachel's queue: silence gets long sooner");
+  assert.ok(silenceThresholds("voice", "negotiation").awkward > silenceThresholds("voice", "social").awkward, "A pause after an offer comes later");
+  assert.ok(silenceCost("long", "networking").patience < silenceCost("long", "conflict").patience, "Silence costs most at a busy booth");
+  assert.equal(silenceCost("awkward", "conflict").patience, -1, "Never below 1 point");
+  const msgN = "Give me the quick snapshot: what are you building?";
+  const graceN = readingGraceMs(msgN);
+  assert.equal(measureSilence({ thinkMs: graceN + 6000, mode: "text" }, msgN, "networking").level, "awkward");
+  assert.equal(measureSilence({ thinkMs: graceN + 6000, mode: "text" }, msgN, "social").level, "none");
+  assert.equal(transcriptChangeRatio("I built a search tool for med students", "I built a search tool for med students"), 0);
+  assert.ok(transcriptChangeRatio("um I built a search tool for uh med students", "I built a search tool for med students") > EDIT_LIMIT, "Removing fillers is an edit: delivery no longer matches");
+  assert.ok(transcriptChangeRatio("I built a search tool for med students last year", "I built a search tool for med students last year.") <= EDIT_LIMIT, "Punctuation isn't an edit");
+  const edited = assessTurnFlow({ lastCharacterMessage: msgN, userText: "x", credited: {}, prevAwkwardness: 0, voiceEdited: true });
+  assert.ok(edited.deliveryNotes.some((n) => n.includes("edited")));
+  assert.equal(
+    beatFor({ behaviours: [{ id: "dismissive_or_contempt", label: "", level: 2, polarity: "negative", credited: false }] }),
+    null,
+    "An uncredited negative (no quote) gets no facial reaction"
+  );
+  assert.equal(saidText({ kind: "silence", userMessage: "", timing: { silentMs: 31800 } }), "(You said nothing for 32s)");
+  const exp = exportSession({
+    scenarioId: "hard-conversation", characterId: "omar-farouk", openingMessage: "Hey.", outcome: "PARTIAL",
+    turns: [
+      { turnNumber: 1, userMessage: inquiryText, characterReply: "It was the spec.", behaviours: inquiryScore.behaviours } as TurnRecord,
+      { turnNumber: 2, kind: "silence", userMessage: "", characterReply: "Hello?", behaviours: [] } as unknown as TurnRecord,
+    ],
+  });
+  assert.equal(exp.turns[0].characterBefore, "Hey.");
+  assert.equal(exp.turns[1].characterBefore, "It was the spec.");
+  assert.equal(exp.turns[0].judge.situational_inquiry, 1);
+  assert.equal(exp.turns[1].kind, "silence");
+  assert.ok(!JSON.stringify(exp).includes("hiddenBrief") && !JSON.stringify(exp).includes("limits"), "Export carries no hidden limits");
+  assert.equal(cohensKappa([1, 0, 1, 0], [1, 0, 1, 0]), 1);
+  assert.equal(cohensKappa([1, 1, 0, 0], [0, 0, 1, 1]), -1);
+  assert.deepEqual(parseCsv('"a","b,c"\n"1","say ""hi"""\n'), [["a", "b,c"], ["1", 'say "hi"']]);
+  console.log("✓ Review fixes: silence profiles, edited voice, face credit, export and kappa");
+
   // 11c. The face: mood leaks coarsely, reactions are brief, Hard characters hide more
   assert.equal(faceStateFor({ trust: 50, patience: 60, interest: 50 }), "neutral");
   assert.equal(faceStateFor({ trust: 70, patience: 70, interest: 75 }), "warm");
@@ -583,12 +623,51 @@ async function main() {
 
   // 14. Timing flows through the API and the awkwardness is signed into the state
   resetRateLimit();
-  const timedRes = await post({ ...turnBody(), timing: { thinkMs: 40000, mode: "text" } });
+  // (negotiation pauses get 1.5x slack, so 60s is "long" here)
+  const timedRes = await post({ ...turnBody(), timing: { thinkMs: 60000, mode: "text" } });
   assert.equal(timedRes.status, 200);
   const timed = await timedRes.json();
   assert.equal(timed.turnRecord.timing.silenceLevel, "long");
   assert.ok(timed.turnRecord.ruleTrace.some((r: string) => r.includes("Long silence")));
   assert.ok(typeof timed.nextMeta.awkwardness === "number");
+
+  // 14b. Silence events: the character reacts on its own, through the engine
+  resetRateLimit();
+  const silenceBody = (msgs: unknown[], state: unknown, meta: unknown, token: string) => ({
+    scenarioId: "negotiation", characterId: "maya-chen", messages: msgs, currentState: state, engineMeta: meta, stateToken: token,
+    event: { type: "silence", silentMs: 52000, mode: "text" },
+  });
+  const s1Res = await post(silenceBody([opening], init.state, meta0, token0));
+  assert.equal(s1Res.status, 200, "A silence event is a real turn");
+  const s1 = await s1Res.json();
+  assert.equal(s1.turnRecord.kind, "silence");
+  assert.equal(s1.turnRecord.userMessage, "");
+  assert.equal(s1.nextMeta.turnNumber, 1, "Silence uses up a turn");
+  assert.ok(s1.nextState.patience < init.state.patience, "Silence costs patience");
+  assert.ok(s1.turnRecord.ruleTrace[0].startsWith("Silence event"));
+  assert.ok(s1.characterReply.length > 0);
+  const afterOne = [opening, { role: "assistant", content: s1.characterReply }];
+  const s2Res = await post(silenceBody(afterOne, s1.nextState, s1.nextMeta, s1.stateToken));
+  assert.equal(s2Res.status, 200, "A second silence in a row is allowed");
+  const s2 = await s2Res.json();
+  const afterTwo = [...afterOne, { role: "assistant", content: s2.characterReply }];
+  const s3Res = await post(silenceBody(afterTwo, s2.nextState, s2.nextMeta, s2.stateToken));
+  assert.equal(s3Res.status, 409, "Capped at two silence events in a row");
+  assert.equal((await s3Res.json()).code, "SILENCE_CAP");
+  const badSilence = await post({ ...turnBody(), event: { type: "silence", silentMs: 50000, mode: "text" } });
+  assert.equal(badSilence.status, 400, "A silence event can't follow your own message");
+  // After a silence, a normal turn still verifies against the signed history.
+  const afterSilenceRes = await post({
+    scenarioId: "negotiation", characterId: "maya-chen", currentState: s1.nextState, engineMeta: s1.nextMeta, stateToken: s1.stateToken,
+    messages: [...afterOne, { role: "user", content: "Sorry, I was thinking. I shipped a billing rewrite that cut latency by 40%." }],
+  });
+  assert.equal(afterSilenceRes.status, 200, "Conversation continues after a silence");
+  assert.equal((await afterSilenceRes.json()).nextMeta.turnNumber, 2);
+  // Edited voice: delivery is dropped and the turn says why.
+  const editedRes = await post({ ...turnBody(), timing: { thinkMs: 3000, mode: "voice" }, voiceEdited: true });
+  assert.equal(editedRes.status, 200);
+  assert.ok((await editedRes.json()).turnRecord.deliveryNotes?.some((n: string) => n.includes("edited")));
+  console.log("✓ Silence events through the API: real turn, cost, cap, continuation; edited voice noted");
 
   // 15. Voice route without a Groq key answers clearly
   const sttReq = new Request("http://localhost:3000/api/transcribe", { method: "POST", body: (() => { const f = new FormData(); f.append("audio", new Blob([new Uint8Array(2000)], { type: "audio/webm" }), "speech"); return f; })() });

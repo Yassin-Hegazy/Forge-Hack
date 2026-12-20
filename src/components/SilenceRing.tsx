@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SILENCE_THRESHOLDS, type InputMode } from "@/lib/engine/conversationFlow";
+import { silenceThresholds, type InputMode } from "@/lib/engine/conversationFlow";
+import type { ScenarioCategory } from "@/lib/types";
 
 /**
  * The silence you'd feel in a real conversation. Counts up (it's not a
@@ -13,11 +14,13 @@ export function SilenceRing({
   graceMs,
   mode,
   stopped,
+  category,
 }: {
   startedAt: number | null;
   graceMs: number;
   mode: InputMode;
   stopped: boolean;
+  category?: ScenarioCategory;
 }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -27,12 +30,12 @@ export function SilenceRing({
   }, [startedAt, stopped]);
 
   if (!startedAt) return null;
-  const t = SILENCE_THRESHOLDS[mode];
+  const t = silenceThresholds(mode, category);
   const silent = stopped ? 0 : Math.max(0, now - startedAt - graceMs);
   const frac = Math.min(1, silent / t.long);
   const color = silent >= t.long ? "#F2613F" : silent >= t.awkward ? "#E0A800" : "#111111";
   const label =
-    silent >= t.long ? "Long silence" : silent >= t.awkward ? "Getting awkward" : silent > 0 ? "Silence" : "Reading";
+    silent >= t.long ? "They noticed" : silent >= t.awkward ? "Getting awkward" : silent > 0 ? "Silence" : "Reading";
   const r = 15;
   const c = 2 * Math.PI * r;
 

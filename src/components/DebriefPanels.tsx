@@ -1,5 +1,6 @@
 "use client";
 
+import { saidText } from "@/lib/turnText";
 import { useEffect, useState } from "react";
 import { Crosshair, Gauge, RotateCcw, Target } from "lucide-react";
 import {
@@ -154,7 +155,7 @@ export function PredictTurningPoints({
           }`}
         >
           <span className="font-mono text-muted">T{t.turnNumber}</span>
-          <span className="line-clamp-2">{t.userMessage}</span>
+          <span className="line-clamp-2">{saidText(t)}</span>
         </button>
       ))}
       <button type="button" onClick={() => set(null)} className={pill(value === null)}>
@@ -326,7 +327,7 @@ export function RetryComparison({
   const side = (title: string, t: TurnRecord, finalText: string) => (
     <div className="space-y-2 rounded-2xl border-2 border-ink bg-paper p-3 text-xs">
       <p className="text-xs font-semibold text-ink-2">{title}</p>
-      <p className="text-ink">&ldquo;{t.userMessage}&rdquo;</p>
+      <p className="text-ink">{t.kind === "silence" ? saidText(t) : <>&ldquo;{t.userMessage}&rdquo;</>}</p>
       <p className={t.payoffDelta >= 0 ? "text-good-text" : "text-bad-text"}>
         Willingness {t.payoffDelta >= 0 ? "+" : ""}
         {t.payoffDelta.toFixed(1)} this turn

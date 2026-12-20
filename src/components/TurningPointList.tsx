@@ -1,5 +1,6 @@
 "use client";
 
+import { isSilenceText } from "@/lib/turnText";
 import {
   AlertOctagon,
   ArrowDownRight,
@@ -117,7 +118,7 @@ export function TurningPointList({
               </div>
 
               <blockquote className="mt-3 rounded-2xl border-2 border-ink bg-paper px-3 py-2 text-xs italic text-ink">
-                &ldquo;{tp.userMessage}&rdquo;
+                {isSilenceText(tp.userMessage) ? tp.userMessage : <>&ldquo;{tp.userMessage}&rdquo;</>}
               </blockquote>
 
               {/* Axis Delta Pills */}

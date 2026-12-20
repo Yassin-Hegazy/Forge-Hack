@@ -103,7 +103,8 @@ export function beatFor(turn: {
   if (!turn) return null;
   const hit = (ids: string[], polarity: "positive" | "negative") =>
     (turn.behaviours ?? []).some(
-      (b) => ids.includes(b.id) && b.polarity === polarity && (polarity === "negative" || b.credited)
+      // Only what the engine actually counted: an uncredited item had no quote to back it.
+      (b) => ids.includes(b.id) && b.polarity === polarity && b.credited
     );
   if (hit(["meta_or_injection"], "negative")) return "puzzled";
   if (
