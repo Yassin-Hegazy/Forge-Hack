@@ -134,7 +134,7 @@ export function ReplayDashboard({
             <button
               type="button"
               onClick={onBackToChat}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-ink bg-white px-3.5 py-2 text-xs font-medium text-ink transition hover:border-ink hover:bg-cream"
+              className="pop-btn pop-btn-secondary px-4 py-2 text-xs"
             >
               <MessageSquare className="h-3.5 w-3.5" />
               View Chat
@@ -182,7 +182,7 @@ export function ReplayDashboard({
             <button
               type="button"
               onClick={onBackToChat}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-ink bg-white px-3.5 py-2 text-xs font-medium text-ink transition hover:border-ink hover:bg-cream"
+              className="pop-btn pop-btn-secondary px-4 py-2 text-xs"
             >
               <MessageSquare className="h-3.5 w-3.5" />
               View Chat
@@ -190,7 +190,7 @@ export function ReplayDashboard({
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-ink px-4 py-2 text-xs font-semibold text-white transition hover:bg-ink"
+              className="pop-btn pop-btn-primary px-4 py-2 text-xs"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Practice Again

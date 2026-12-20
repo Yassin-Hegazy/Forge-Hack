@@ -23,10 +23,8 @@ import { BehaviourChips } from "./BehaviourChips";
 
 const card = "rounded-2xl border border-ink bg-white p-5";
 const pill = (active: boolean) =>
-  `rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-    active
-      ? "border-ink bg-info-tint text-info-text"
-      : "border-ink bg-white text-ink-2 hover:border-ink"
+  `rounded-full border-2 border-ink px-3 py-1 text-xs font-semibold transition ${
+    active ? "bg-[var(--sit-tint)] text-ink shadow-[2px_2px_0_#111]" : "bg-white text-ink-2 hover:bg-cream"
   }`;
 
 // -----------------------------------------------------------------------------
@@ -86,7 +84,7 @@ export function PreChatPrediction({
               value={target}
               onChange={(e) => setTarget(e.target.value)}
               placeholder="e.g. 100k"
-              className="rounded-lg border border-ink bg-white px-2.5 py-1.5 text-ink outline-none focus:border-ink"
+              className="rounded-xl border-2 border-ink bg-white px-2.5 py-1.5 text-ink outline-none"
             />
           </label>
           <label className="flex flex-col gap-1">
@@ -95,7 +93,7 @@ export function PreChatPrediction({
               value={walkAway}
               onChange={(e) => setWalkAway(e.target.value)}
               placeholder="e.g. 95k"
-              className="rounded-lg border border-ink bg-white px-2.5 py-1.5 text-ink outline-none focus:border-ink"
+              className="rounded-xl border-2 border-ink bg-white px-2.5 py-1.5 text-ink outline-none"
             />
           </label>
           <p className="text-[11px] text-muted-2 sm:col-span-2">
@@ -117,11 +115,11 @@ export function PreChatPrediction({
               ...(nego && parseMoney(walkAway) ? { walkAway: parseMoney(walkAway) } : {}),
             })
           }
-          className="rounded-lg bg-ink px-3 py-1.5 font-semibold text-white transition hover:bg-ink disabled:opacity-40"
+          className="pop-btn pop-btn-primary px-3.5 py-1.5"
         >
           Lock in my guess
         </button>
-        <button type="button" onClick={onSkip} className="px-2 py-1.5 text-muted-2 hover:text-ink-2">
+        <button type="button" onClick={onSkip} className="px-2 py-1.5 font-medium text-muted underline-offset-2 hover:text-ink hover:underline">
           Skip
         </button>
       </div>
@@ -151,10 +149,8 @@ export function PredictTurningPoints({
           key={t.turnNumber}
           type="button"
           onClick={() => set(t.turnNumber)}
-          className={`flex w-full items-start gap-2 rounded-lg border px-3 py-2 text-left text-xs transition ${
-            value === t.turnNumber
-              ? "border-ink bg-info-tint text-info-text"
-              : "border-ink bg-paper text-ink-2 hover:border-ink"
+          className={`flex w-full items-start gap-2 rounded-xl border-2 border-ink px-3 py-2 text-left text-xs transition ${
+            value === t.turnNumber ? "bg-[var(--sit-tint)] text-ink shadow-[2px_2px_0_#111]" : "bg-white text-ink-2 hover:bg-cream"
           }`}
         >
           <span className="font-mono text-muted">T{t.turnNumber}</span>
@@ -190,7 +186,7 @@ export function PredictTurningPoints({
         type="button"
         disabled={won === undefined || lost === undefined}
         onClick={() => onReveal({ won: won ?? null, lost: lost ?? null })}
-        className="mt-4 rounded-xl bg-ink px-4 py-2 text-sm font-semibold text-white transition hover:bg-ink disabled:opacity-40"
+        className="pop-btn pop-btn-primary mt-4 px-5 py-2 text-sm"
       >
         Reveal the hidden mood
       </button>

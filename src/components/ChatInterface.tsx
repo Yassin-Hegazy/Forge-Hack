@@ -219,7 +219,7 @@ export function ChatInterface({
             <button
               type="button"
               onClick={onEndEarly}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-ink bg-cream px-3 py-1.5 text-xs font-medium text-ink transition hover:border-ink hover:bg-cream"
+              className="pop-btn pop-btn-secondary px-3 py-1.5 text-xs"
             >
               <BarChart3 className="h-3.5 w-3.5 text-info-text" />
               End & Review
@@ -230,7 +230,7 @@ export function ChatInterface({
             <button
               type="button"
               onClick={onReset}
-              className="inline-flex items-center gap-1 rounded-lg border border-ink bg-paper px-2.5 py-1.5 text-xs text-muted transition hover:border-ink hover:text-ink"
+              className="pop-btn pop-btn-secondary px-3 py-1.5 text-xs font-medium"
               title="Restart conversation"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -350,7 +350,7 @@ export function ChatInterface({
               type="button"
               onClick={onSend}
               disabled={isLoading || !draft.trim()}
-              className="rounded-md bg-warn-tint px-3 py-1 font-medium text-warn-text transition hover:bg-warn-tint disabled:opacity-50"
+              className="pop-btn pop-btn-secondary px-3 py-1 text-xs"
             >
               Retry Now
             </button>
@@ -377,7 +377,7 @@ export function ChatInterface({
             <button
               type="button"
               onClick={onViewReplay}
-              className="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-ink"
+              className="pop-btn pop-btn-primary px-5 py-2.5 text-sm"
             >
               <Sparkles className="h-4 w-4" />
               Reveal Mood Replay
@@ -417,7 +417,7 @@ export function ChatInterface({
               type="button"
               onClick={onSend}
               disabled={isLoading || retryCountdown > 0 || !draft.trim()}
-              className="inline-flex h-[46px] items-center justify-center gap-1.5 rounded-xl bg-ink px-4 text-sm font-medium text-white transition hover:bg-ink disabled:cursor-not-allowed disabled:opacity-45"
+              className="pop-btn pop-btn-primary h-[46px] px-5 text-sm"
             >
               <Send className="h-4 w-4" />
               <span className="hidden sm:inline">Send</span>
