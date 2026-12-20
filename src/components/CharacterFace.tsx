@@ -4,13 +4,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import {
   beatFor,
   describeFace,
-  expressivenessFor,
   targetExpression,
   type BeatKind,
   type Expression,
   type IdleKind,
 } from "@/lib/face/expression";
 import { lookFor, type FaceLook } from "@/lib/face/looks";
+import { faceExpressiveness } from "@/data/ob/personality";
 import { SILENCE_THRESHOLDS, type InputMode } from "@/lib/engine/conversationFlow";
 import type { MoodState, OutcomeStatus, TurnRecord } from "@/lib/types";
 
@@ -239,7 +239,7 @@ export function CharacterFace({
     outcome,
     beat,
     idle,
-    expressiveness: expressivenessFor(difficulty),
+    expressiveness: faceExpressiveness(characterId, difficulty),
   });
 
   // Ease toward the target, blink, and make tiny eye movements.

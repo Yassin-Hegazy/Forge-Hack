@@ -24,6 +24,7 @@ import { SilenceRing } from "./SilenceRing";
 import { VoiceInput } from "./VoiceInput";
 import { CharacterFace } from "./CharacterFace";
 import { DifficultyChip } from "./ui";
+import { PersonalityCard } from "./PersonalityCard";
 import type { AwkwardLevel, Delivery, InputMode } from "@/lib/engine/conversationFlow";
 
 interface ChatInterfaceProps {
@@ -243,12 +244,13 @@ export function ChatInterface({
 
       <div className="flex min-h-0 flex-1">
       {face && (
-        <aside className="hidden w-60 shrink-0 flex-col items-center gap-3 border-r-2 border-ink bg-paper px-4 py-7 lg:flex">
+        <aside className="hidden w-60 shrink-0 flex-col items-center gap-3 overflow-y-auto border-r-2 border-ink bg-paper px-4 py-6 lg:flex">
           {faceEl(184)}
           <p className="font-display text-lg font-bold text-ink">{character.name.split(" ").slice(0, 2).join(" ")}</p>
           <p className="text-center text-xs leading-relaxed text-muted">
             Watch their face. It shows roughly how it&apos;s going, but people hide things.
           </p>
+          <PersonalityCard characterId={character.id} />
         </aside>
       )}
       <div className="flex min-w-0 flex-1 flex-col">

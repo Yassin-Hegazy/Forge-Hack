@@ -6,6 +6,7 @@ import { generateCharacterReply } from "@/lib/llm/character";
 import { ProviderConfigError, ProviderUnavailableError, RateLimitError } from "@/lib/llm/client";
 import { checkRateLimit, clientKey } from "@/lib/rateLimit";
 import { evaluateUserTurn } from "@/lib/llm/judge";
+import { obAdjustments } from "@/lib/ob/adjust";
 import { BEHAVIOURS, type BehaviourId, type Checklist, type TurnRecord } from "@/lib/types";
 import { assessTurnFlow } from "@/lib/engine/conversationFlow";
 import { TurnRequestSchema } from "@/lib/schemas";
@@ -98,6 +99,8 @@ export async function POST(request: Request) {
       messages,
     });
 
+    const judgeDeltas = { ...evaluation.deltas };
+
     // 1b. CONVERSATION FLOW — silence before replying, voice delivery, awkwardness
     const credited: Checklist = {};
     for (const b of evaluation.behaviours ?? []) {
@@ -119,6 +122,22 @@ export async function POST(request: Request) {
       interest: evaluation.deltas.interest + flow.extraDeltas.interest,
     };
     evaluation.awkwardness = flow.awkwardness;
+
+    // 1c. OB COURSE EFFECTS — first impressions in interviews (L5 s24), style fit (L9 s7)
+    const ob = obAdjustments({
+      category: scenario.category,
+      turnNumber: engineMeta.turnNumber + 1,
+      characterId: character.id,
+      characterName: character.name,
+      userText: lastMessage.content,
+      behaviours: evaluation.behaviours,
+      judgeDeltas: judgeDeltas,
+    });
+    evaluation.deltas = {
+      trust: evaluation.deltas.trust + ob.extraDeltas.trust,
+      patience: evaluation.deltas.patience + ob.extraDeltas.patience,
+      interest: evaluation.deltas.interest + ob.extraDeltas.interest,
+    };
 
     // 2. GAME-THEORY ENGINE (pure TypeScript) — updates hidden state, payoff, stance, outcome
     // Negotiation characters run the numeric offer model around the mood engine.
@@ -174,7 +193,7 @@ export async function POST(request: Request) {
       stance: engineResult.stance,
       characterAction: engineResult.characterAction,
       outcome: engineResult.outcome,
-      ruleTrace: [...flow.trace, ...engineResult.ruleTrace],
+      ruleTrace: [...flow.trace, ...ob.trace, ...engineResult.ruleTrace],
       backfired: engineResult.backfired,
       repairedTrust: engineResult.repairedTrust,
       triggeredFracture: engineResult.triggeredFracture,

@@ -28,7 +28,8 @@ import {
 import type { Guesses, Prediction, RetryInfo } from "@/lib/debrief";
 import { MoodChart } from "./MoodChart";
 import { FaceSvg } from "./CharacterFace";
-import { beatFor, describeFace, expressivenessFor, targetExpression } from "@/lib/face/expression";
+import { beatFor, describeFace, targetExpression } from "@/lib/face/expression";
+import { faceExpressiveness } from "@/data/ob/personality";
 import { lookFor } from "@/lib/face/looks";
 import { TurningPointList } from "./TurningPointList";
 import { OBLensPanel } from "./OBLensPanel";
@@ -368,7 +369,7 @@ export function ReplayDashboard({
                         awkwardness: t.awkwardness,
                         outcome: t.outcome,
                         beat: beatFor(t),
-                        expressiveness: expressivenessFor(character.difficulty),
+                        expressiveness: faceExpressiveness(character.id, character.difficulty),
                       });
                       const label = `What their face showed: ${describeFace(character.name.replace(/^Dr\.\s*/, "").split(" ")[0], shown.state)}`;
                       return (

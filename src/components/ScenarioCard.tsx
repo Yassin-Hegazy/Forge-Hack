@@ -5,6 +5,7 @@ import { FaceSvg } from "./CharacterFace";
 import { NEUTRAL } from "@/lib/face/expression";
 import { lookFor } from "@/lib/face/looks";
 import { DifficultyChip, SituationChip } from "./ui";
+import { TraitChips } from "./PersonalityCard";
 
 /** One situation: a heading in its colour, then its characters as sticker cards. */
 export function ScenarioCard({ scenario }: { scenario: PublicScenario }) {
@@ -42,6 +43,9 @@ export function ScenarioCard({ scenario }: { scenario: PublicScenario }) {
                 </div>
               </div>
               <p className="flex-1 px-5 pt-4 text-sm leading-relaxed text-ink-2">{char.publicBio}</p>
+              <div className="px-5 pt-3">
+                <TraitChips characterId={char.id} />
+              </div>
               <div className="flex items-center justify-between px-5 pb-4 pt-4 text-sm">
                 <span className="text-muted">Up to {char.maxTurns} turns</span>
                 <span className="inline-flex items-center gap-1.5 font-semibold text-ink">

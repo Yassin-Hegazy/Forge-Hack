@@ -75,7 +75,7 @@ export function OBLensPanel({
   const name = character.name.replace(/^Dr\.\s*/, "").split(" ")[0];
   const sightings = conceptSightings(turns, { category: scenario.category, prediction });
   const style = compareStyles(turns, character.id);
-  const dissonance = emotionalDissonance(turns, character.difficulty);
+  const dissonance = emotionalDissonance(turns, character.id, character.difficulty);
   const aet = OB_CONCEPTS.affective_events_theory;
 
   return (

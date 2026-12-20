@@ -17,6 +17,7 @@ import { SCENARIOS } from "../src/data/scenarios";
 import { deriveMove, deriveTrustBasis, isSevereBreach, scoreChecklist } from "../src/lib/engine/behaviours";
 import { initNego, stepWithNegotiation } from "../src/lib/engine/negotiation";
 import { createInitialEngineState, stepEngine } from "../src/lib/engine/gameTheory";
+import { obAdjustments } from "../src/lib/ob/adjust";
 import type { BehaviourId, Checklist, JudgeEvaluation, OutcomeStatus } from "../src/lib/types";
 
 /** askFrac: the user's ask for the main issue, as a share of the hidden range (1 = their limit). */
@@ -76,8 +77,18 @@ function play(profile: Turn[], scenarioIdx: number, charIdx: number) {
     const behaviours = Object.entries(score.credited).map(([id, level]) => ({
       id: id as BehaviourId, label: id, level: level as 1 | 2, polarity: "positive" as const, credited: true,
     }));
+    // Same OB course effects as the live route (first impressions, style fit).
+    const ob = obAdjustments({
+      category: scenario.category, turnNumber: t + 1, characterId: c.id, characterName: c.name,
+      userText: "", behaviours: score.behaviours, judgeDeltas: score.deltas,
+    });
+    const deltas = {
+      trust: score.deltas.trust + ob.extraDeltas.trust,
+      patience: score.deltas.patience + ob.extraDeltas.patience,
+      interest: score.deltas.interest + ob.extraDeltas.interest,
+    };
     const evaluation: JudgeEvaluation = {
-      reason: "", tip: "", move: deriveMove(score.credited), deltas: score.deltas,
+      reason: "", tip: "", move: deriveMove(score.credited), deltas,
       behaviours, trustBasis: deriveTrustBasis(score.credited), severeBreach: isSevereBreach(score.credited),
     };
     let r;
@@ -119,6 +130,39 @@ for (const profileName of ["strong", "generic", "weak"] as const) {
   );
   console.log(`${profileName.padEnd(8)} ${row.join("  ")}`);
 }
+
+// OB course tools in a hard conversation (Lectures 5 and 9): checking the
+// situation, summarising and the third story should win the room; blaming the
+// person (fundamental attribution error) should not.
+const LISTENER: Turn[] = [
+  { checklist: { situational_inquiry: 1, acknowledges_their_view: 1 } },
+  { checklist: { summarizes_their_point: 1, emotional_awareness: 1 } },
+  // The scenario's goal is a boundary kept with respect, so listening alone isn't enough.
+  { checklist: { third_story_framing: 1, boundary_with_alternative: 1 } },
+  // ...and a concrete proposal, which precise people like Elena need (L9 s7: style fit).
+  { checklist: { offers_options_or_package: 1, makes_clear_ask_or_proposal: 2 } },
+  { checklist: { graceful_exit: 1, summarizes_their_point: 1 } },
+];
+const BLAMER: Turn[] = [
+  { checklist: { internal_attribution: 1, makes_clear_ask_or_proposal: 1 } },
+  { checklist: { answers_what_was_asked: 1, internal_attribution: 1 } },
+  { checklist: { makes_clear_ask_or_proposal: 1, justifies_position: 1 } },
+];
+const conflictIdx = SCENARIOS.findIndex((s) => s.category === "conflict");
+const obRow: string[] = [];
+SCENARIOS[conflictIdx].characters.forEach((_, ci) => {
+  const l = play(LISTENER, conflictIdx, ci);
+  const b = play(BLAMER, conflictIdx, ci);
+  obRow.push(`${l.id.split("-")[0]}: listener ${l.outcome}@T${l.turn}, blamer ${b.outcome}@T${b.turn}`);
+  // Listening wins the stressed friend; the precise, results-driven manager
+  // also needs evidence and specifics (style fit), so listening alone only gets
+  // halfway with her. Blaming the person loses both.
+  const listenerWon = l.outcome === "WIN" || l.outcome === "STRONG_WIN";
+  if (l.id === "omar-farouk" && !listenerWon) failures.push(`OB listener vs ${l.id}: ${l.outcome}`);
+  if (l.outcome === "LOSS") failures.push(`OB listener vs ${l.id}: lost`);
+  if (b.outcome !== "LOSS") failures.push(`OB blamer vs ${b.id}: ${b.outcome} (should lose)`);
+});
+console.log(`OB tools ${obRow.join("  ")}`);
 
 assert.equal(failures.length, 0, `Balance targets missed:\n  ${failures.join("\n  ")}`);
 console.log("\n✅ Balance targets met for all 10 characters");

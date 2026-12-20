@@ -10,7 +10,8 @@ import {
   type StyleLevel,
   type StyleProfile,
 } from "@/data/ob/characterStyles";
-import { expressivenessFor, faceStateFor } from "@/lib/face/expression";
+import { faceStateFor } from "@/lib/face/expression";
+import { faceExpressiveness } from "@/data/ob/personality";
 import type { ScenarioCategory, ScoredBehaviour, TurnRecord } from "@/lib/types";
 
 export interface ConceptSighting {
@@ -148,15 +149,15 @@ export interface DissonanceSummary {
 
 /**
  * Emotional labour (Lecture 6, slides 21–25): turns where the character felt
- * negative. For Hard characters (surface acting, a poker face) their face
- * showed far less of it than they felt.
+ * negative. For high self-monitors (Lecture 3, slide 23) their face showed
+ * far less of it than they felt: surface acting, a poker face.
  */
-export function emotionalDissonance(turns: TurnRecord[], difficulty: "Easy" | "Medium" | "Hard"): DissonanceSummary {
+export function emotionalDissonance(turns: TurnRecord[], characterId: string, difficulty: "Easy" | "Medium" | "Hard"): DissonanceSummary {
   const negative = turns
     .filter((t) => t.turnNumber > 0)
     .filter((t) => ["cold", "impatient", "doubtful"].includes(faceStateFor(t.stateAfter, t.awkwardness ?? 0)))
     .map((t) => t.turnNumber);
-  return { turns: negative, hardToRead: expressivenessFor(difficulty) <= 0.5 };
+  return { turns: negative, hardToRead: faceExpressiveness(characterId, difficulty) <= 0.5 };
 }
 
 export { OB_CONCEPTS };

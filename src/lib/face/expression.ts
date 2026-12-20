@@ -9,8 +9,9 @@
  *      (eyebrow up at real evidence, a flinch at something dismissive).
  *   3. Idle cues: during a silence they glance away, then look down at a phone.
  *
- * Expressiveness scales everything toward a neutral face: Hard characters keep
- * a poker face, so their mood is harder to read, like a seasoned recruiter.
+ * Expressiveness scales everything toward a neutral face: high self-monitors
+ * (OB Lecture 3, slide 23) keep a poker face, so their mood is harder to read.
+ * The per-character value lives in src/data/ob/personality.ts.
  * Pure functions only; the component animates between the results.
  */
 import type { MoodState, OutcomeStatus, ScoredBehaviour, StrategicMove } from "@/lib/types";
@@ -72,7 +73,7 @@ const IDLES: Record<Exclude<IdleKind, "none">, Partial<Expression>> = {
   thinking: { gazeX: -0.45, gazeY: -0.55 },
 };
 
-/** How much a character's face shows: Hard characters keep a poker face. */
+/** Fallback by difficulty, for characters without a personality profile. */
 export function expressivenessFor(difficulty: "Easy" | "Medium" | "Hard"): number {
   return difficulty === "Easy" ? 1 : difficulty === "Medium" ? 0.8 : 0.5;
 }

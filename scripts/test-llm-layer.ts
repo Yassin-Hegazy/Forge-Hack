@@ -25,7 +25,10 @@ import { BEHAVIOUR_CONCEPT, OB_CONCEPTS } from "../src/data/ob/concepts";
 import { CHARACTER_STYLES } from "../src/data/ob/characterStyles";
 import { compareStyles, conceptSightings, emotionalDissonance, turnStyle } from "../src/lib/ob/lens";
 import { BEHAVIOURS } from "../src/lib/types";
-import type { TurnRecord } from "../src/lib/types";
+import { PERSONALITIES, faceExpressiveness, notableTraits } from "../src/data/ob/personality";
+import { obAdjustments } from "../src/lib/ob/adjust";
+import { SCENARIOS } from "../src/data/scenarios";
+import type { ScoredBehaviour, TurnRecord } from "../src/lib/types";
 
 async function main() {
   const lookup = getCharacterProfile("negotiation", "maya-chen");
@@ -485,8 +488,34 @@ async function main() {
   const negoTurns: TurnRecord[] = [{ turnNumber: 1, userMessage: "I'd like 104k base.", stateAfter: { trust: 50, patience: 60, interest: 55 }, behaviours: [], negotiation: { offer: {}, ask: { base: 104000 }, decision: "COUNTER" } } as unknown as TurnRecord];
   const anchored = conceptSightings(negoTurns, { category: "negotiation", prediction: { target: 104000, walkAway: 97000 } });
   assert.ok(anchored.some((x) => x.concept === "anchoring_bias" && x.effect === "helped"), "Setting your range first is what L5 s38 advises");
-  const hard = emotionalDissonance(lensTurns, "Hard");
+  const hard = emotionalDissonance(lensTurns, "elena-morales", "Hard");
   assert.ok(hard.hardToRead && hard.turns.includes(2), "Hard characters surface-act: felt cold, face near-neutral (L6)");
+  // Personality (L3): the mapped traits must agree with the engine settings they describe.
+  for (const sc of SCENARIOS) for (const ch of sc.characters) {
+    const pers = PERSONALITIES[ch.id];
+    assert.ok(pers, `${ch.id} has a personality`);
+    const tm = ch.gameTheory.tacticModifiers ?? {};
+    const cur = tm.CURIOSITY ?? 1;
+    const openness = cur >= 1.25 ? 2 : cur > 1 || tm.CONCESSION ? 1 : 0;
+    assert.equal(pers.bigFive.openness, openness, `${ch.id}: openness matches how much curiosity is rewarded`);
+    const consc = (tm.VAGUE ?? 1) >= 1.4 || (tm.EVIDENCE ?? 1) >= 1.3 ? 2 : tm.VAGUE ? 1 : 0;
+    assert.equal(pers.bigFive.conscientiousness, consc, `${ch.id}: conscientiousness matches the cost of vagueness`);
+    assert.equal(pers.bigFive.extraversion, CHARACTER_STYLES[ch.id].expressiveness, `${ch.id}: extraversion matches expressiveness`);
+  }
+  assert.equal(faceExpressiveness("rachel-kim", "Medium"), 0.5, "High self-monitors keep a poker face (L3 s23)");
+  assert.equal(faceExpressiveness("chloe-park", "Easy"), 1);
+  assert.equal(faceExpressiveness("tariq-mansour", "Hard"), 1, "Blunt Tariq shows what he feels, whatever the difficulty");
+  assert.ok(notableTraits("tariq-mansour").includes("Hard bargainer (high Mach)"));
+  const firstImp = obAdjustments({ category: "interview", turnNumber: 1, characterId: "devon-brooks", characterName: "Devon Brooks", userText: "x", behaviours: undefined, judgeDeltas: { trust: 10, patience: 0, interest: -10 } });
+  assert.deepEqual(firstImp.extraDeltas, { trust: 3, patience: 0, interest: -3 }, "First interview answer counts x1.3 both ways (L5 s24)");
+  assert.ok(firstImp.trace[0].includes("Lecture 5, slide 24"));
+  const secondImp = obAdjustments({ category: "interview", turnNumber: 2, characterId: "devon-brooks", characterName: "Devon Brooks", userText: "x", behaviours: [], judgeDeltas: { trust: 10, patience: 0, interest: 0 } });
+  assert.equal(secondImp.extraDeltas.trust, 0);
+  const precise = [{ id: "gives_specific_evidence", label: "", level: 2, polarity: "positive", credited: true }] as ScoredBehaviour[];
+  const fitNadia = obAdjustments({ category: "interview", turnNumber: 3, characterId: "nadia-al-khatib", characterName: "Nadia Al-Khatib", userText: "short", behaviours: precise, judgeDeltas: { trust: 0, patience: 0, interest: 0 } });
+  assert.equal(fitNadia.extraDeltas.interest, 1, "Matching precise Nadia's preciseness fits (L9 s7)");
+  const vagueToNadia = obAdjustments({ category: "interview", turnNumber: 3, characterId: "nadia-al-khatib", characterName: "Nadia Al-Khatib", userText: "short", behaviours: [], judgeDeltas: { trust: 0, patience: 0, interest: 0 } });
+  assert.equal(vagueToNadia.extraDeltas.patience, -1, "Low preciseness vs high-preciseness Nadia is a clash");
   console.log("✓ OB layer: lecture-sourced concepts, behaviours, weights, lens");
 
   // 11c. The face: mood leaks coarsely, reactions are brief, Hard characters hide more

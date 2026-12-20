@@ -18,7 +18,10 @@ export type ObConceptId =
   | "emotional_intelligence"
   | "emotional_labor"
   | "affective_events_theory"
-  | "positivity_offset";
+  | "positivity_offset"
+  | "big_five"
+  | "self_monitoring"
+  | "machiavellianism";
 
 export interface ObConcept {
   id: ObConceptId;
@@ -70,7 +73,7 @@ export const OB_CONCEPTS: Record<ObConceptId, ObConcept> = {
     definition:
       "Interviewers form first impressions very quickly and they stick: information early in the interview counts more, and a good candidate is often one who shows no bad characteristics.",
     source: "Lecture 5, slide 24",
-    inApp: "The replay points to how much your first answer set the tone.",
+    inApp: "In interviews the engine weighs your first answer ×1.3, good or bad, and the replay points to how it set the tone.",
   },
   communication_style: {
     id: "communication_style",
@@ -78,7 +81,7 @@ export const OB_CONCEPTS: Record<ObConceptId, ObConcept> = {
     definition:
       "Six dimensions, each from low to high: expressiveness, preciseness, verbal aggressiveness, reflectiveness, emotionality and deceptiveness. A fit between sender and receiver makes communication more successful; when styles differ, adapt to the other person's.",
     source: "Lecture 9, slide 7",
-    inApp: "The replay estimates your style from what the judge saw and compares it with the character's.",
+    inApp: "Each turn, matching a dimension they're high on earns +1 interest and being at the opposite end costs -1 patience; the replay compares your overall style with theirs.",
   },
   active_listening: {
     id: "active_listening",
@@ -119,6 +122,28 @@ export const OB_CONCEPTS: Record<ObConceptId, ObConcept> = {
       "Events cause emotional reactions, shaped by mood and personality, which then influence attitudes and behaviour. Each new event shifts the emotion, so it rises and falls over time.",
     source: "Lecture 6, slides 27–29",
     inApp: "Every message is an event: the engine shifts their hidden mood after each one, and the replay chart shows it rising and falling.",
+  },
+  big_five: {
+    id: "big_five",
+    term: "Big Five model",
+    definition:
+      "Five basic personality dimensions (openness, conscientiousness, extraversion, agreeableness, emotional stability) that cover most important differences between people; research shows it is a better framework than the MBTI.",
+    source: "Lecture 3, slides 16–19",
+    inApp: "Every character has a Big Five profile, shown beside their face; openness, conscientiousness and extraversion match how the engine treats curiosity, vagueness and talkativeness.",
+  },
+  self_monitoring: {
+    id: "self_monitoring",
+    term: "Self-monitoring",
+    definition: "The ability to adjust your behaviour to the situation; high self-monitors can act differently in public than in private.",
+    source: "Lecture 3, slide 23",
+    inApp: "High self-monitors (Maya, Elena, Rachel) keep a poker face; low self-monitors show what they feel.",
+  },
+  machiavellianism: {
+    id: "machiavellianism",
+    term: "Machiavellianism",
+    definition: "Being pragmatic and emotionally distant, believing the ends justify the means; high Machs persuade more and do well in bargaining.",
+    source: "Lecture 3, slide 21",
+    inApp: "Tariq is a high Mach: a hard bargainer in the salary negotiation.",
   },
   positivity_offset: {
     id: "positivity_offset",
